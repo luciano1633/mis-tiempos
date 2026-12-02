@@ -235,6 +235,7 @@
   <h2>Opciones</h2>
   <div class="menu-list">
     <button class="btn" id="mSamsung"><span class="ico">⌚</span>Importar de Samsung Health</button>
+    <button class="btn" id="mGoogleFit"><span class="ico">❤️</span>Importar de Google Fit</button>
     <button class="btn" id="mAddDist"><span class="ico">➕</span>Agregar distancia</button>
     <button class="btn" id="mEditDists"><span class="ico">📏</span>Quitar distancias propias</button>
     <button class="btn" id="mExport"><span class="ico">💾</span>Exportar copia de seguridad</button>
@@ -259,7 +260,23 @@
   <div class="actions"><button class="btn" data-close>Cancelar</button></div>
 </dialog>
 
-<!-- Importar de Samsung Health: resultados -->
+<!-- Importar de Google Fit: instrucciones -->
+<dialog id="gfDlg">
+  <h2>Importar de Google Fit</h2>
+  <ol class="steps">
+    <li><span>Entrá a <b>takeout.google.com</b> con tu cuenta de Google.</span></li>
+    <li><span>Tocá <b>Anular selección</b> y tildá solo <b>Fit</b>. Después <b>Siguiente paso</b>.</span></li>
+    <li><span>Elegí <b>Exportar una vez</b>, formato <b>.zip</b>, y tocá <b>Crear exportación</b>.</span></li>
+    <li><span>Cuando te llegue el correo de Google, descargá el <b>.zip</b> al celular.</span></li>
+    <li><span>Tocá el botón de abajo y elegí ese <b>.zip</b> (no hace falta descomprimirlo).</span></li>
+  </ol>
+  <p class="note">También podés elegir directamente los archivos <b>.json</b> de la carpeta <b>Fit › All Sessions</b> (o «Todas las sesiones») o los <b>.tcx</b> de <b>Fit › Activities</b>. La exportación puede tardar desde minutos hasta horas. Los archivos se leen solo en tu celular.</p>
+  <button class="pill-btn" id="gfPick">Elegir archivo</button>
+  <input type="file" id="gfFile" accept=".zip,.json,.tcx,application/zip,application/json" multiple class="hidden">
+  <div class="actions"><button class="btn" data-close>Cancelar</button></div>
+</dialog>
+
+<!-- Importar: resultados -->
 <dialog id="impDlg">
   <form method="dialog" id="impForm">
     <h2>Carreras encontradas</h2>
@@ -480,7 +497,7 @@ $('importFile').addEventListener('change', async e => {
 // ---------- Importar de Samsung Health ----------
 const SH_RUNNING = 1002;          // tipo de ejercicio "Correr" en Samsung Health
 const MATCH_MIN = 0.98, MATCH_MAX = 1.06; // tolerancia de distancia (GPS)
-let impCandidates = [];
+let impCandidates = [], impSource = '';
 
 function parseCSV(text) {
   const rows = []; let row = [], cell = '', q = false;
@@ -530,7 +547,8 @@ function localDate(start, off) {
   return new Date(t + mins * 60000).toISOString().slice(0, 10);
 }
 
-function showImport(runs) {
+function showImport(runs, source) {
+  impSource = source;
   impCandidates = allDists().map(d => {
     const best = runs.filter(r => r.km >= d.km * MATCH_MIN && r.km <= d.km * MATCH_MAX)
                      .sort((a, b) => a.seconds - b.seconds)[0];
@@ -561,7 +579,7 @@ $('shFile').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try {
     const runs = parseSamsungExercise(await f.text());
-    $('shDlg').close(); showImport(runs);
+    $('shDlg').close(); showImport(runs, 'Samsung Health');
   } catch {
     alert('Ese archivo no parece ser el de ejercicios de Samsung Health.\nBuscá el que empieza con "com.samsung.shealth.exercise".');
   }
@@ -571,11 +589,118 @@ $('impForm').addEventListener('submit', e => {
   let n = 0;
   $('impList').querySelectorAll('input:checked').forEach(cb => {
     const c = impCandidates[+cb.dataset.i];
-    state.records[c.d.id] = { seconds: c.run.seconds, date: c.run.date, name: 'Samsung Health' };
+    state.records[c.d.id] = { seconds: c.run.seconds, date: c.run.date, name: impSource };
     n++;
   });
   save(); render(); $('impDlg').close();
   toast(n ? `${n} ${n === 1 ? 'récord importado' : 'récords importados'}` : 'No se importó nada');
+});
+
+// ---------- Importar de Google Fit (Google Takeout) ----------
+function isoLocalDate(t) {
+  const d = new Date(t);
+  return isNaN(d) ? '' : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+function makeRun(meters, seconds, date) {
+  const km = meters / 1000;
+  if (!(km > 0 && seconds > 0)) return null;
+  const pace = seconds / km;
+  return pace >= 120 && pace <= 900 ? { km, seconds: Math.round(seconds), date } : null;
+}
+
+// Sesión de "All Sessions" (JSON)
+function parseFitSession(text) {
+  const o = JSON.parse(text);
+  if (!/^running/i.test(o.fitnessActivity || '')) return null;
+  let sec = parseFloat(o.duration);
+  if (!(sec > 0)) sec = (Date.parse(o.endTime) - Date.parse(o.startTime)) / 1000;
+  const agg = (o.aggregate || []).find(a => a.metricName === 'com.google.distance.delta');
+  const meters = agg ? (agg.floatValue ?? agg.intValue) : 0;
+  return makeRun(meters, sec, isoLocalDate(o.startTime));
+}
+
+// Actividad TCX (Fit › Activities, y también Strava, Garmin, etc.)
+function parseTCX(text) {
+  const doc = new DOMParser().parseFromString(text, 'application/xml');
+  const runs = [];
+  for (const act of doc.getElementsByTagNameNS('*', 'Activity')) {
+    if (!/^running/i.test(act.getAttribute('Sport') || '')) continue;
+    let sec = 0, m = 0, start = '';
+    for (const lap of act.getElementsByTagNameNS('*', 'Lap')) {
+      start = start || lap.getAttribute('StartTime');
+      for (const ch of lap.children) {
+        if (ch.localName === 'TotalTimeSeconds') sec += parseFloat(ch.textContent) || 0;
+        if (ch.localName === 'DistanceMeters') m += parseFloat(ch.textContent) || 0;
+      }
+    }
+    const id = [...act.children].find(c => c.localName === 'Id');
+    const r = makeRun(m, sec, isoLocalDate(start || id?.textContent));
+    if (r) runs.push(r);
+  }
+  return runs;
+}
+
+// Lector mínimo de .zip (sin librerías)
+async function readZip(buf, wanted) {
+  const v = new DataView(buf), dec = new TextDecoder();
+  let eocd = -1;
+  for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 65557); i--)
+    if (v.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('zip');
+  const count = v.getUint16(eocd + 10, true);
+  let p = v.getUint32(eocd + 16, true);
+  if (p === 0xFFFFFFFF) throw new Error('zip64');
+  const out = [];
+  for (let n = 0; n < count && v.getUint32(p, true) === 0x02014b50; n++) {
+    const method = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true);
+    const nl = v.getUint16(p + 28, true), el = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true);
+    const off = v.getUint32(p + 42, true);
+    const name = dec.decode(new Uint8Array(buf, p + 46, nl));
+    p += 46 + nl + el + cl;
+    if (!wanted(name)) continue;
+    const start = off + 30 + v.getUint16(off + 26, true) + v.getUint16(off + 28, true);
+    const data = new Uint8Array(buf, start, size);
+    let text;
+    if (method === 0) text = dec.decode(data);
+    else if (method === 8) text = await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+    else continue;
+    out.push({ name, text });
+  }
+  return out;
+}
+
+async function parseGoogleFitFiles(files) {
+  let entries = [];
+  for (const f of files) {
+    if (/\.zip$/i.test(f.name) || f.type.includes('zip'))
+      entries.push(...await readZip(await f.arrayBuffer(), n => /\.(json|tcx)$/i.test(n) && /fit/i.test(n)));
+    else entries.push({ name: f.name, text: await f.text() });
+  }
+  const json = entries.filter(e => /\.json$/i.test(e.name)), tcx = entries.filter(e => /\.tcx$/i.test(e.name));
+  const fromJson = [];
+  let validJson = 0;
+  for (const e of json) {
+    try { const o = JSON.parse(e.text); if (!('fitnessActivity' in o)) continue; validJson++; const r = parseFitSession(e.text); if (r) fromJson.push(r); } catch {}
+  }
+  // Preferimos las sesiones JSON; si no hay, usamos los TCX (evita duplicados)
+  if (validJson) return fromJson;
+  if (tcx.length) return tcx.flatMap(e => { try { return parseTCX(e.text); } catch { return []; } });
+  throw new Error('formato');
+}
+
+$('mGoogleFit').addEventListener('click', () => { $('menuDlg').close(); $('gfDlg').showModal(); });
+$('gfPick').addEventListener('click', () => $('gfFile').click());
+$('gfFile').addEventListener('change', async e => {
+  const files = [...e.target.files]; e.target.value = ''; if (!files.length) return;
+  const btn = $('gfPick'); btn.textContent = 'Leyendo…'; btn.disabled = true;
+  try {
+    const runs = await parseGoogleFitFiles(files);
+    $('gfDlg').close(); showImport(runs, 'Google Fit');
+  } catch (err) {
+    alert(err.message === 'zip64'
+      ? 'El .zip es demasiado grande. Exportá solo «Fit» en Google Takeout, o descomprimilo y elegí los archivos de «All Sessions».'
+      : 'No encontré actividades de Google Fit en ese archivo.\nElegí el .zip de Google Takeout, o los .json de «Fit › All Sessions» o los .tcx de «Fit › Activities».');
+  } finally { btn.textContent = 'Elegir archivo'; btn.disabled = false; }
 });
 
 render();
