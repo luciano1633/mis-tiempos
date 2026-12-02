@@ -80,6 +80,12 @@
   .time.empty { font-size: .9rem; font-weight: 600; color: var(--accent); }
   .pace { display: inline-block; margin-top: 4px; font-size: .78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 
+  .add-dist {
+    border: 2px dashed var(--line); background: transparent; color: var(--accent); border-radius: 26px;
+    padding: 18px; font-size: .95rem; font-weight: 600; font-family: inherit; cursor: pointer;
+  }
+  .add-dist:active { background: var(--accent-soft); }
+
   /* ---------- Botón flotante ---------- */
   .fab {
     position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(22px + env(safe-area-inset-bottom));
@@ -219,10 +225,10 @@
 <dialog id="distDlg">
   <form method="dialog" id="distForm">
     <h2>Nueva distancia</h2>
-    <label for="distName">Nombre</label>
-    <input id="distName" type="text" placeholder="Ej: 3 km, 30 km, Trail 25K" maxlength="40" required>
     <label for="distKm">Kilómetros</label>
-    <input id="distKm" type="number" inputmode="decimal" step="0.001" min="0.1" placeholder="Ej: 30" required>
+    <input id="distKm" type="number" inputmode="decimal" step="0.001" min="0.1" placeholder="Ej: 8" required>
+    <label for="distName">Nombre (opcional)</label>
+    <input id="distName" type="text" placeholder="Ej: Trail 25K" maxlength="40">
     <div class="actions">
       <button type="button" class="btn" data-close>Cancelar</button>
       <button type="submit" class="btn primary">Agregar</button>
@@ -376,12 +382,14 @@ function render() {
     return `<div class="card" data-id="${d.id}">${badge}
         <div class="info"><div class="dist">${esc(d.label)}</div><div class="meta">${meta}</div></div>
         <div class="right"><div class="time">${fmtTime(r.seconds)}</div><div class="pace">${fmtPace(r.seconds, d.km)}</div></div></div>`;
-  }).join('');
+  }).join('') + `<button class="add-dist" id="addDistCard">+ Agregar distancia (ej: 6 km, 8 km)</button>`;
 }
 
 $('list').addEventListener('click', e => {
+  if (e.target.closest('#addDistCard')) return openDistDlg();
   const c = e.target.closest('.card'); if (c) openRecord(c.dataset.id);
 });
+function openDistDlg() { $('distForm').reset(); $('distDlg').showModal(); }
 addEventListener('scroll', () => {
   $('appbar').classList.toggle('scrolled', $('hero').getBoundingClientRect().bottom < 90);
 }, { passive: true });
@@ -452,11 +460,13 @@ $('topAdd').addEventListener('click', () => openRecord());
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
 document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
 $('menuBtn').addEventListener('click', () => $('menuDlg').showModal());
-$('mAddDist').addEventListener('click', () => { $('menuDlg').close(); $('distForm').reset(); $('distDlg').showModal(); });
+$('mAddDist').addEventListener('click', () => { $('menuDlg').close(); openDistDlg(); });
 $('distForm').addEventListener('submit', e => {
   e.preventDefault();
-  const label = $('distName').value.trim(), km = parseFloat($('distKm').value);
-  if (!label || !(km > 0)) return;
+  const km = parseFloat(String($('distKm').value).replace(',', '.'));
+  if (!(km > 0)) return;
+  const label = $('distName').value.trim() || `${+km.toFixed(3)} km`;
+  if (allDists().some(d => Math.abs(d.km - km) < 0.001)) { toast(`Ya tenés la distancia de ${+km.toFixed(3)} km`); return; }
   state.custom.push({ id: 'c' + Date.now(), label, km, sub: '', custom: true });
   save(); render(); $('distDlg').close(); toast('Distancia agregada');
 });
