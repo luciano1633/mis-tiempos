@@ -131,6 +131,30 @@
   .menu-list .btn .ico { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--field); font-size: 1rem; }
   .empty-note { color: var(--muted); padding: 8px 4px; margin: 0; }
 
+  /* ---------- Importar de Samsung Health ---------- */
+  .steps { margin: 0; padding: 0 0 0 4px; list-style: none; counter-reset: s; display: grid; gap: 12px; }
+  .steps li { counter-increment: s; display: grid; grid-template-columns: 28px 1fr; gap: 10px; font-size: .92rem; line-height: 1.4; }
+  .steps li::before {
+    content: counter(s); width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft);
+    color: var(--accent); font-weight: 700; font-size: .85rem; display: grid; place-items: center;
+  }
+  .steps b { font-weight: 600; }
+  .note { color: var(--muted); font-size: .82rem; margin: 14px 4px 0; line-height: 1.4; }
+  .pill-btn {
+    width: 100%; margin-top: 18px; background: var(--accent); color: #fff; border: 0; border-radius: 999px;
+    padding: 15px; font-size: 1rem; font-weight: 600; font-family: inherit;
+  }
+  .imp-list { display: grid; gap: 8px; max-height: 52vh; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
+  .imp-item {
+    display: grid; grid-template-columns: 22px 1fr auto; gap: 12px; align-items: center;
+    background: var(--field); border-radius: 18px; padding: 12px 14px; cursor: pointer;
+  }
+  .imp-item input { appearance: auto; width: 20px; height: 20px; accent-color: var(--accent); padding: 0; margin: 0; }
+  .imp-item .time { font-size: 1.15rem; }
+  .tag { display: inline-block; font-size: .72rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; margin-top: 4px; }
+  .tag.up { background: var(--accent-soft); color: var(--accent); }
+  .tag.down { background: var(--line); color: var(--muted); }
+
   .toast {
     position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%);
     background: var(--toast); color: #fff; padding: 11px 20px; border-radius: 999px; font-size: .92rem;
@@ -210,6 +234,7 @@
 <dialog id="menuDlg">
   <h2>Opciones</h2>
   <div class="menu-list">
+    <button class="btn" id="mSamsung"><span class="ico">⌚</span>Importar de Samsung Health</button>
     <button class="btn" id="mAddDist"><span class="ico">➕</span>Agregar distancia</button>
     <button class="btn" id="mEditDists"><span class="ico">📏</span>Quitar distancias propias</button>
     <button class="btn" id="mExport"><span class="ico">💾</span>Exportar copia de seguridad</button>
@@ -217,6 +242,34 @@
     <input type="file" id="importFile" accept="application/json,.json" class="hidden">
   </div>
   <div class="actions"><button class="btn" data-close>Cerrar</button></div>
+</dialog>
+
+<!-- Importar de Samsung Health: instrucciones -->
+<dialog id="shDlg">
+  <h2>Importar de Samsung Health</h2>
+  <ol class="steps">
+    <li><span>Abrí <b>Samsung Health</b> y tocá el menú <b>☰</b> o <b>⋮</b> → <b>Ajustes</b>.</span></li>
+    <li><span>Entrá en <b>Descargar datos personales</b> y tocá <b>Descargar</b>. Confirmá con tu cuenta Samsung.</span></li>
+    <li><span>Se guarda una carpeta en <b>Descargas › Samsung Health</b>.</span></li>
+    <li><span>Tocá el botón de abajo y elegí el archivo que empieza con <b>com.samsung.shealth.exercise</b> (termina en .csv).</span></li>
+  </ol>
+  <p class="note">Los nombres de los menús pueden variar un poco según tu versión de Samsung Health. El archivo se lee solo en tu celular: no se sube a ningún lado.</p>
+  <button class="pill-btn" id="shPick">Elegir archivo</button>
+  <input type="file" id="shFile" accept=".csv,text/*" class="hidden">
+  <div class="actions"><button class="btn" data-close>Cancelar</button></div>
+</dialog>
+
+<!-- Importar de Samsung Health: resultados -->
+<dialog id="impDlg">
+  <form method="dialog" id="impForm">
+    <h2>Carreras encontradas</h2>
+    <p class="note" id="impSummary" style="margin:-8px 4px 14px"></p>
+    <div class="imp-list" id="impList"></div>
+    <div class="actions">
+      <button type="button" class="btn" data-close>Cancelar</button>
+      <button type="submit" class="btn primary" id="impSave">Guardar</button>
+    </div>
+  </form>
 </dialog>
 
 <!-- Quitar distancias -->
@@ -422,6 +475,107 @@ $('importFile').addEventListener('change', async e => {
     state = d; save(); render(); $('menuDlg').close(); toast('Datos importados');
   } catch { alert('El archivo no es una copia válida de Mis Tiempos.'); }
   e.target.value = '';
+});
+
+// ---------- Importar de Samsung Health ----------
+const SH_RUNNING = 1002;          // tipo de ejercicio "Correr" en Samsung Health
+const MATCH_MIN = 0.98, MATCH_MAX = 1.06; // tolerancia de distancia (GPS)
+let impCandidates = [];
+
+function parseCSV(text) {
+  const rows = []; let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) {
+      if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+      else cell += ch;
+    } else if (ch === '"') q = true;
+    else if (ch === ',') { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell); rows.push(row); row = []; cell = '';
+    } else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+
+// Devuelve [{km, seconds, date}] con las sesiones de correr del CSV de ejercicios
+function parseSamsungExercise(text) {
+  const rows = parseCSV(text.replace(/^﻿/, ''));
+  const hi = rows.slice(0, 5).findIndex(r =>
+    r.some(c => /(^|\.)duration$/.test(c.trim())) && r.some(c => /(^|\.)distance$/.test(c.trim())));
+  if (hi < 0) throw new Error('formato');
+  const head = rows[hi].map(c => c.trim());
+  const col = name => head.findIndex(h => h === name || h.endsWith('.' + name));
+  const iType = col('exercise_type'), iDist = col('distance'), iDur = col('duration'),
+        iStart = col('start_time'), iOff = col('time_offset');
+  const runs = [];
+  for (const r of rows.slice(hi + 1)) {
+    if (iType >= 0 && +r[iType] !== SH_RUNNING) continue;
+    const m = parseFloat(r[iDist]), ms = parseFloat(r[iDur]);
+    if (!(m > 0 && ms > 0)) continue;
+    const km = m / 1000, seconds = Math.round(ms / 1000), pace = seconds / km;
+    if (pace < 120 || pace > 900) continue; // descarta datos imposibles (<2:00 o >15:00 /km)
+    runs.push({ km, seconds, date: localDate(r[iStart], r[iOff]) });
+  }
+  return runs;
+}
+function localDate(start, off) {
+  start = (start || '').trim();
+  const t = Date.parse(start.replace(' ', 'T') + 'Z');
+  if (isNaN(t)) return start.slice(0, 10);
+  const o = /UTC([+-])(\d{2}):?(\d{2})/.exec(off || '');
+  const mins = o ? (o[1] === '-' ? -1 : 1) * (+o[2] * 60 + +o[3]) : -new Date(t).getTimezoneOffset();
+  return new Date(t + mins * 60000).toISOString().slice(0, 10);
+}
+
+function showImport(runs) {
+  impCandidates = allDists().map(d => {
+    const best = runs.filter(r => r.km >= d.km * MATCH_MIN && r.km <= d.km * MATCH_MAX)
+                     .sort((a, b) => a.seconds - b.seconds)[0];
+    if (!best) return null;
+    const cur = state.records[d.id];
+    return { d, run: best, better: !cur || best.seconds < cur.seconds, cur };
+  }).filter(Boolean);
+
+  $('impSummary').textContent = `Encontré ${runs.length} ${runs.length === 1 ? 'carrera' : 'carreras'} en el archivo` +
+    (impCandidates.length ? '. Elegí cuáles guardar como récord:' : ', pero ninguna coincide con tus distancias.');
+  $('impList').innerHTML = impCandidates.map((c, i) => `
+    <label class="imp-item">
+      <input type="checkbox" data-i="${i}" ${c.better ? 'checked' : ''}>
+      <div class="info">
+        <div class="dist">${esc(c.d.label)}</div>
+        <div class="meta">${fmtDate(c.run.date)} · ${c.run.km.toFixed(2).replace('.', ',')} km</div>
+        <span class="tag ${c.better ? 'up' : 'down'}">${c.cur ? (c.better ? `Mejora −${fmtTime(c.cur.seconds - c.run.seconds)}` : `Tu récord: ${fmtTime(c.cur.seconds)}`) : 'Nuevo récord'}</span>
+      </div>
+      <div class="right"><div class="time">${fmtTime(c.run.seconds)}</div><div class="pace">${fmtPace(c.run.seconds, c.d.km)}</div></div>
+    </label>`).join('');
+  $('impSave').classList.toggle('hidden', !impCandidates.length);
+  $('impDlg').showModal();
+}
+
+$('mSamsung').addEventListener('click', () => { $('menuDlg').close(); $('shDlg').showModal(); });
+$('shPick').addEventListener('click', () => $('shFile').click());
+$('shFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const runs = parseSamsungExercise(await f.text());
+    $('shDlg').close(); showImport(runs);
+  } catch {
+    alert('Ese archivo no parece ser el de ejercicios de Samsung Health.\nBuscá el que empieza con "com.samsung.shealth.exercise".');
+  }
+});
+$('impForm').addEventListener('submit', e => {
+  e.preventDefault();
+  let n = 0;
+  $('impList').querySelectorAll('input:checked').forEach(cb => {
+    const c = impCandidates[+cb.dataset.i];
+    state.records[c.d.id] = { seconds: c.run.seconds, date: c.run.date, name: 'Samsung Health' };
+    n++;
+  });
+  save(); render(); $('impDlg').close();
+  toast(n ? `${n} ${n === 1 ? 'récord importado' : 'récords importados'}` : 'No se importó nada');
 });
 
 render();
