@@ -3,84 +3,166 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0f172a">
+<meta name="theme-color" content="#f4f4f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <title>Mis Tiempos</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
   :root {
-    --bg: #0f172a; --card: #1e293b; --line: #334155; --text: #f1f5f9;
-    --muted: #94a3b8; --accent: #f97316; --accent2: #fb923c; --ok: #22c55e; --danger: #ef4444;
+    --bg: #f4f4f6; --card: #ffffff; --line: #e6e6ea; --text: #111114; --muted: #7a7a80;
+    --field: #f1f1f4; --accent: #19b26b; --accent-soft: rgba(25,178,107,.12);
+    --danger: #e5484d; --shadow: 0 1px 2px rgba(0,0,0,.04);
+    --sheet: #ffffff; --toast: #3a3a3c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #171719; --line: #2a2a2e; --text: #f5f5f7; --muted: #8e8e93;
+      --field: #232326; --accent: #2fcf85; --accent-soft: rgba(47,207,133,.15);
+      --shadow: none; --sheet: #1c1c1e; --toast: #3a3a3c;
+    }
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { background: var(--bg); }
   body {
-    margin: 0; background: var(--bg); color: var(--text);
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    padding: env(safe-area-inset-top) 0 calc(90px + env(safe-area-inset-bottom));
+    margin: 0 auto; max-width: 560px; background: var(--bg); color: var(--text);
+    font-family: "SamsungOne", "Samsung Sans", Roboto, system-ui, -apple-system, "Segoe UI", sans-serif;
+    padding: env(safe-area-inset-top) 0 calc(100px + env(safe-area-inset-bottom));
   }
-  header { padding: 20px 16px 8px; display: flex; align-items: center; justify-content: space-between; }
-  h1 { margin: 0; font-size: 1.5rem; }
-  h1 span { color: var(--accent); }
-  .menu-btn { background: none; border: 0; color: var(--muted); font-size: 1.5rem; padding: 4px 8px; }
-  main { padding: 8px 16px; display: grid; gap: 12px; }
+
+  /* ---------- Barra superior con título grande ---------- */
+  .appbar {
+    position: sticky; top: 0; z-index: 5; height: 56px; display: flex; align-items: center;
+    padding: 0 8px 0 20px; background: var(--bg);
+  }
+  .appbar .small-title { font-size: 1.15rem; font-weight: 600; opacity: 0; transition: opacity .2s; flex: 1; }
+  .appbar.scrolled .small-title { opacity: 1; }
+  .icon-btn {
+    width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent; color: var(--text);
+    display: grid; place-items: center; cursor: pointer;
+  }
+  .icon-btn:active { background: var(--line); }
+  .icon-btn svg { width: 24px; height: 24px; }
+  .hero { padding: 12vh 24px 28px; text-align: center; }
+  .hero h1 { margin: 0; font-size: 2.1rem; font-weight: 400; letter-spacing: -.3px; }
+  .hero p { margin: 8px 0 0; color: var(--muted); font-size: .95rem; }
+
+  main { padding: 0 12px; display: grid; gap: 10px; }
+  .section-label { color: var(--muted); font-size: .85rem; font-weight: 600; padding: 14px 12px 2px; }
+
+  /* ---------- Tarjeta resumen ---------- */
+  .summary {
+    background: var(--card); border-radius: 26px; padding: 20px 22px; box-shadow: var(--shadow);
+    display: grid; grid-template-columns: repeat(3, 1fr); text-align: center;
+  }
+  .summary div + div { border-left: 1px solid var(--line); }
+  .summary b { display: block; font-size: 1.45rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .summary span { color: var(--muted); font-size: .78rem; }
+  .summary .hl b { color: var(--accent); }
+
+  /* ---------- Tarjetas de distancia ---------- */
   .card {
-    background: var(--card); border-radius: 16px; padding: 16px; border: 1px solid var(--line);
-    display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; cursor: pointer;
+    background: var(--card); border-radius: 26px; padding: 18px 20px; box-shadow: var(--shadow);
+    display: grid; grid-template-columns: 48px 1fr auto; align-items: center; gap: 0 14px;
+    cursor: pointer; transition: transform .12s;
   }
-  .card:active { transform: scale(.99); }
-  .dist { font-weight: 700; font-size: 1.1rem; }
-  .dist small { color: var(--muted); font-weight: 400; font-size: .8rem; margin-left: 6px; }
-  .time { font-variant-numeric: tabular-nums; font-size: 1.6rem; font-weight: 700; color: var(--accent2); grid-row: span 2; align-self: center; text-align: right; }
-  .time.empty { color: var(--muted); font-size: 1rem; font-weight: 400; }
-  .meta { color: var(--muted); font-size: .85rem; }
-  .pace { font-size: .85rem; color: var(--text); grid-column: 2; text-align: right; font-variant-numeric: tabular-nums; }
+  .card:active { transform: scale(.985); }
+  .badge {
+    width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center;
+    font-weight: 700; font-size: .85rem; color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent);
+  }
+  .info { min-width: 0; }
+  .dist { font-weight: 600; font-size: 1.02rem; }
+  .meta { color: var(--muted); font-size: .82rem; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .right { text-align: right; }
+  .time { font-variant-numeric: tabular-nums; font-size: 1.45rem; font-weight: 700; letter-spacing: -.3px; }
+  .time.empty { font-size: .9rem; font-weight: 600; color: var(--accent); }
+  .pace { display: inline-block; margin-top: 4px; font-size: .78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  /* ---------- Botón flotante ---------- */
   .fab {
-    position: fixed; right: 20px; bottom: calc(20px + env(safe-area-inset-bottom));
-    background: var(--accent); color: #fff; border: 0; border-radius: 28px;
-    padding: 16px 22px; font-size: 1rem; font-weight: 700; box-shadow: 0 6px 20px rgba(0,0,0,.4);
+    position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(22px + env(safe-area-inset-bottom));
+    background: var(--accent); color: #fff; border: 0; border-radius: 999px;
+    padding: 15px 28px; font-size: 1rem; font-weight: 600; font-family: inherit;
+    box-shadow: 0 6px 18px rgba(0,0,0,.18); display: flex; white-space: nowrap; gap: 8px; align-items: center;
   }
+  .fab:active { filter: brightness(.92); }
+
+  /* ---------- Hojas inferiores (diálogos) ---------- */
   dialog {
-    background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 18px;
-    width: min(440px, calc(100% - 24px)); padding: 20px;
+    background: var(--sheet); color: var(--text); border: 0; border-radius: 28px;
+    width: min(520px, calc(100% - 16px)); max-height: calc(100% - 32px);
+    margin: auto auto 8px; padding: 24px 22px 12px;
   }
-  dialog::backdrop { background: rgba(0,0,0,.6); }
-  dialog h2 { margin: 0 0 14px; font-size: 1.2rem; }
-  label { display: block; font-size: .85rem; color: var(--muted); margin: 12px 0 4px; }
+  @media (min-height: 760px) and (min-width: 600px) { dialog { margin: auto; } }
+  dialog[open] { animation: up .22s ease-out; }
+  @keyframes up { from { transform: translateY(40px); opacity: 0; } }
+  dialog::backdrop { background: rgba(0,0,0,.45); }
+  dialog h2 { margin: 0 0 18px; font-size: 1.2rem; font-weight: 700; }
+  label { display: block; font-size: .8rem; color: var(--muted); margin: 14px 0 6px 4px; font-weight: 600; }
   input, select {
-    width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line);
-    border-radius: 10px; padding: 12px; font-size: 1rem; font-family: inherit;
+    width: 100%; background: var(--field); color: var(--text); border: 0; border-radius: 14px;
+    padding: 14px; font-size: 1rem; font-family: inherit; appearance: none;
   }
-  input:focus, select:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  select { background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position: calc(100% - 20px) 50%, calc(100% - 15px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+  input:focus, select:focus { outline: 2px solid var(--accent); }
   .hms { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .hms div { position: relative; }
-  .hms span { position: absolute; right: 12px; top: 13px; color: var(--muted); pointer-events: none; }
-  .hms input { text-align: center; padding-right: 26px; font-variant-numeric: tabular-nums; }
-  .preview { margin-top: 12px; color: var(--muted); font-size: .9rem; min-height: 1.2em; }
-  .preview b { color: var(--accent2); }
-  .actions { display: flex; gap: 8px; margin-top: 20px; justify-content: flex-end; flex-wrap: wrap; }
-  .btn { border: 0; border-radius: 10px; padding: 12px 18px; font-size: 1rem; font-weight: 600; background: var(--line); color: var(--text); }
-  .btn.primary { background: var(--accent); color: #fff; }
-  .btn.danger { background: transparent; color: var(--danger); margin-right: auto; padding-left: 0; }
-  .warn { background: rgba(239,68,68,.12); color: #fca5a5; border-radius: 10px; padding: 10px; font-size: .9rem; margin-top: 12px; }
-  .menu-list { display: grid; gap: 8px; }
-  .menu-list .btn { text-align: left; }
+  .hms span { position: absolute; right: 14px; top: 15px; color: var(--muted); pointer-events: none; font-size: .9rem; }
+  .hms input { text-align: center; padding-right: 28px; font-size: 1.3rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .preview { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--accent-soft); font-size: .9rem; }
+  .preview:empty { display: none; }
+  .preview b { color: var(--accent); }
+  .warn { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); border-radius: 14px; padding: 12px 14px; font-size: .88rem; margin-top: 12px; }
+  .actions { display: flex; margin: 22px -10px 0; }
+  .actions .btn { flex: 1; }
+  .actions .btn + .btn { border-left: 1px solid var(--line); border-radius: 0 999px 999px 0; }
+  .btn {
+    border: 0; background: transparent; color: var(--text); font-family: inherit;
+    padding: 14px 12px; font-size: 1rem; font-weight: 600; border-radius: 999px; cursor: pointer;
+  }
+  .btn:active { background: var(--field); }
+  .btn.primary { color: var(--accent); }
+  .btn.danger { color: var(--danger); }
+  .menu-list { display: grid; margin: 0 -10px; }
+  .menu-list .btn { text-align: left; font-weight: 500; padding: 15px 14px; border-radius: 14px; display: flex; gap: 14px; align-items: center; }
+  .menu-list .btn .ico { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--field); font-size: 1rem; }
+  .empty-note { color: var(--muted); padding: 8px 4px; margin: 0; }
+
   .toast {
-    position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%);
-    background: var(--ok); color: #fff; padding: 10px 18px; border-radius: 20px; font-weight: 600;
-    opacity: 0; transition: opacity .3s; pointer-events: none; white-space: nowrap;
+    position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: var(--toast); color: #fff; padding: 11px 20px; border-radius: 999px; font-size: .92rem;
+    opacity: 0; transition: opacity .25s; pointer-events: none; white-space: nowrap; z-index: 20;
   }
   .toast.show { opacity: 1; }
   .hidden { display: none !important; }
 </style>
 </head>
 <body>
-<header>
-  <h1>🏃 Mis <span>Tiempos</span></h1>
-  <button class="menu-btn" id="menuBtn" aria-label="Menú">⋮</button>
-</header>
-<main id="list"></main>
-<button class="fab" id="addBtn">+ Nuevo tiempo</button>
+<div class="appbar" id="appbar">
+  <div class="small-title">Mis Tiempos</div>
+  <button class="icon-btn" id="topAdd" aria-label="Registrar tiempo">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+  <button class="icon-btn" id="menuBtn" aria-label="Más opciones">
+    <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
+  </button>
+</div>
+<div class="hero" id="hero">
+  <h1>Mis Tiempos</h1>
+  <p id="heroSub"></p>
+</div>
+<main>
+  <div class="summary" id="summary"></div>
+  <div class="section-label">Récords personales</div>
+  <div id="list" style="display:grid;gap:10px"></div>
+</main>
+<button class="fab" id="addBtn">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+  Registrar tiempo
+</button>
 <div class="toast" id="toast"></div>
 
 <!-- Registrar tiempo -->
@@ -128,10 +210,10 @@
 <dialog id="menuDlg">
   <h2>Opciones</h2>
   <div class="menu-list">
-    <button class="btn" id="mAddDist">➕ Agregar distancia</button>
-    <button class="btn" id="mEditDists">📏 Quitar distancias propias</button>
-    <button class="btn" id="mExport">💾 Exportar copia de seguridad</button>
-    <button class="btn" id="mImport">📂 Importar copia de seguridad</button>
+    <button class="btn" id="mAddDist"><span class="ico">➕</span>Agregar distancia</button>
+    <button class="btn" id="mEditDists"><span class="ico">📏</span>Quitar distancias propias</button>
+    <button class="btn" id="mExport"><span class="ico">💾</span>Exportar copia de seguridad</button>
+    <button class="btn" id="mImport"><span class="ico">📂</span>Importar copia de seguridad</button>
     <input type="file" id="importFile" accept="application/json,.json" class="hidden">
   </div>
   <div class="actions"><button class="btn" data-close>Cerrar</button></div>
@@ -147,15 +229,16 @@
 <script>
 const KEY = 'mis-tiempos-v1';
 const DEFAULTS = [
-  { id: '5k',  label: '5 km',  km: 5,       sub: '' },
-  { id: '10k', label: '10 km', km: 10,      sub: '' },
-  { id: '15k', label: '15 km', km: 15,      sub: '' },
-  { id: '21k', label: '21 km', km: 21.0975, sub: 'Media maratón' },
-  { id: '42k', label: '42 km', km: 42.195,  sub: 'Maratón' },
+  { id: '5k',  label: '5 km',  km: 5,       sub: '',              color: '#19b26b' },
+  { id: '10k', label: '10 km', km: 10,      sub: '',              color: '#3b82f6' },
+  { id: '15k', label: '15 km', km: 15,      sub: '',              color: '#8b5cf6' },
+  { id: '21k', label: '21 km', km: 21.0975, sub: 'Media maratón', color: '#f59e0b' },
+  { id: '42k', label: '42 km', km: 42.195,  sub: 'Maratón',       color: '#ef4444' },
 ];
+const CUSTOM_COLORS = ['#14b8a6', '#ec4899', '#0ea5e9', '#84cc16', '#f97316', '#6366f1'];
 
 let state = load();
-let editingId = null; // distancia que se está editando
+let editingId = null;
 
 function load() {
   try {
@@ -165,7 +248,10 @@ function load() {
   return { custom: [], records: {} };
 }
 function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
-function allDists() { return [...DEFAULTS, ...state.custom].sort((a, b) => a.km - b.km); }
+function allDists() {
+  return [...DEFAULTS, ...state.custom.map((d, i) => ({ ...d, color: CUSTOM_COLORS[i % CUSTOM_COLORS.length] }))]
+    .sort((a, b) => a.km - b.km);
+}
 
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -182,6 +268,12 @@ function fmtDate(iso) {
   const [y, m, d] = iso.split('-');
   return `${d}/${m}/${y}`;
 }
+function badgeText(d) {
+  const k = +d.km;
+  if (d.id === '21k') return '21K';
+  if (d.id === '42k') return '42K';
+  return (Number.isInteger(k) ? k : k.toFixed(1)) + 'K';
+}
 function esc(t) { return String(t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function toast(msg) {
   const t = $('toast'); t.textContent = msg; t.classList.add('show');
@@ -189,25 +281,40 @@ function toast(msg) {
 }
 
 function render() {
-  $('list').innerHTML = allDists().map(d => {
+  const dists = allDists();
+  const done = dists.filter(d => state.records[d.id]);
+  const totalKm = done.reduce((a, d) => a + d.km, 0);
+  let best = null;
+  done.forEach(d => { const p = state.records[d.id].seconds / d.km; if (!best || p < best.p) best = { p, d }; });
+
+  $('heroSub').textContent = done.length
+    ? `${done.length} ${done.length === 1 ? 'récord registrado' : 'récords registrados'}`
+    : 'Registrá tu primer récord';
+  $('summary').innerHTML = `
+    <div><b>${done.length}/${dists.length}</b><span>Distancias</span></div>
+    <div class="hl"><b>${best ? fmtPace(best.p, 1).replace(' /km', '') : '—'}</b><span>Mejor ritmo /km</span></div>
+    <div><b>${totalKm ? +totalKm.toFixed(1) : 0}</b><span>km en récords</span></div>`;
+
+  $('list').innerHTML = dists.map(d => {
     const r = state.records[d.id];
-    const sub = d.sub ? `<small>${esc(d.sub)}</small>` : (d.custom && d.label.trim() !== `${+d.km} km` ? `<small>${+d.km} km</small>` : '');
-    if (!r) return `<div class="card" data-id="${d.id}">
-        <div class="dist">${esc(d.label)}${sub}</div>
-        <div class="time empty">Sin registro</div>
-        <div class="meta">Tocá para agregar tu tiempo</div></div>`;
-    const meta = [r.name, fmtDate(r.date)].filter(Boolean).map(esc).join(' · ');
-    return `<div class="card" data-id="${d.id}">
-        <div class="dist">${esc(d.label)}${sub}</div>
-        <div class="time">${fmtTime(r.seconds)}</div>
-        <div class="meta">${meta || '&nbsp;'}</div>
-        <div class="pace">${fmtPace(r.seconds, d.km)}</div></div>`;
+    const badge = `<div class="badge" style="--c:${d.color}">${badgeText(d)}</div>`;
+    const sub = d.sub || (d.custom && d.label.trim() !== `${+d.km} km` ? `${+d.km} km` : '');
+    if (!r) return `<div class="card" data-id="${d.id}">${badge}
+        <div class="info"><div class="dist">${esc(d.label)}</div><div class="meta">${esc(sub) || 'Sin registro'}</div></div>
+        <div class="right"><div class="time empty">Agregar</div></div></div>`;
+    const meta = [r.name || sub, fmtDate(r.date)].filter(Boolean).map(esc).join(' · ');
+    return `<div class="card" data-id="${d.id}">${badge}
+        <div class="info"><div class="dist">${esc(d.label)}</div><div class="meta">${meta}</div></div>
+        <div class="right"><div class="time">${fmtTime(r.seconds)}</div><div class="pace">${fmtPace(r.seconds, d.km)}</div></div></div>`;
   }).join('');
 }
 
 $('list').addEventListener('click', e => {
   const c = e.target.closest('.card'); if (c) openRecord(c.dataset.id);
 });
+addEventListener('scroll', () => {
+  $('appbar').classList.toggle('scrolled', $('hero').getBoundingClientRect().bottom < 90);
+}, { passive: true });
 
 // ---------- Registrar tiempo ----------
 function openRecord(distId) {
@@ -245,7 +352,7 @@ function updatePreview() {
   const sec = readSeconds(), d = allDists().find(x => x.id === $('recDist').value);
   const w = $('slowerWarn'); w.classList.add('hidden');
   if (!sec || isNaN(sec)) { $('preview').textContent = isNaN(sec) ? 'Minutos y segundos deben ser entre 0 y 59' : ''; return; }
-  $('preview').innerHTML = `Ritmo: <b>${fmtPace(sec, d.km)}</b> · ${(d.km / (sec / 3600)).toFixed(2)} km/h`;
+  $('preview').innerHTML = `Ritmo <b>${fmtPace(sec, d.km)}</b> · ${(d.km / (sec / 3600)).toFixed(2)} km/h`;
   const r = state.records[d.id];
   if (r && sec > r.seconds) {
     w.textContent = `Este tiempo es más lento que tu récord actual (${fmtTime(r.seconds)}). Si guardás, lo vas a reemplazar.`;
@@ -262,16 +369,18 @@ $('recForm').addEventListener('submit', e => {
   const id = $('recDist').value, prev = state.records[id];
   state.records[id] = { seconds: sec, date: $('recDate').value, name: $('recName').value.trim() };
   save(); render(); $('recDlg').close();
-  toast(prev && sec < prev.seconds ? `🎉 ¡Nuevo récord! −${fmtTime(prev.seconds - sec)}` : 'Guardado ✓');
+  toast(prev && sec < prev.seconds ? `🎉 ¡Nuevo récord! −${fmtTime(prev.seconds - sec)}` : 'Guardado');
 });
 $('recDelete').addEventListener('click', () => {
   if (!confirm('¿Borrar este registro?')) return;
   delete state.records[editingId]; save(); render(); $('recDlg').close(); toast('Borrado');
 });
 $('addBtn').addEventListener('click', () => openRecord());
+$('topAdd').addEventListener('click', () => openRecord());
 
 // ---------- Menú y distancias ----------
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
+document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
 $('menuBtn').addEventListener('click', () => $('menuDlg').showModal());
 $('mAddDist').addEventListener('click', () => { $('menuDlg').close(); $('distForm').reset(); $('distDlg').showModal(); });
 $('distForm').addEventListener('submit', e => {
@@ -283,8 +392,8 @@ $('distForm').addEventListener('submit', e => {
 });
 function renderRm() {
   $('rmList').innerHTML = state.custom.length
-    ? state.custom.map(d => `<button class="btn" data-rm="${d.id}">🗑️ ${esc(d.label)} (${+d.km} km)</button>`).join('')
-    : '<p class="meta">Todavía no agregaste distancias propias.</p>';
+    ? state.custom.map(d => `<button class="btn" data-rm="${d.id}"><span class="ico">🗑️</span>${esc(d.label)} (${+d.km} km)</button>`).join('')
+    : '<p class="empty-note">Todavía no agregaste distancias propias.</p>';
 }
 $('mEditDists').addEventListener('click', () => { $('menuDlg').close(); renderRm(); $('rmDlg').showModal(); });
 $('rmList').addEventListener('click', e => {
