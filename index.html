@@ -388,7 +388,9 @@ function load() {
 // ¿Son la misma salida? Si las dos traen hora de inicio (importadas), se comparan por
 // esa hora; si no (cargadas a mano), por fecha, distancia y tiempo parecidos.
 function sameRun(a, b) {
-  if (a.start && b.start) return Math.abs(a.start - b.start) < 90000 && Math.abs(a.km - b.km) < 0.05;
+  // Misma salida vista por Samsung Health y Google Fit: empieza casi a la misma hora,
+  // aunque cada app puede medir la distancia con unos metros de diferencia.
+  if (a.start && b.start) return Math.abs(a.start - b.start) < 90000 && Math.abs(a.km - b.km) <= Math.max(0.05, 0.05 * Math.max(a.km, b.km));
   if (a.date !== b.date || Math.abs(a.km - b.km) >= 0.1) return false;
   return !(a.seconds && b.seconds) || Math.abs(a.seconds - b.seconds) <= 0.05 * Math.max(a.seconds, b.seconds);
 }
