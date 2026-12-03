@@ -297,7 +297,7 @@
     <li><span>Abrí <b>Samsung Health</b> y tocá el menú <b>☰</b> o <b>⋮</b> → <b>Ajustes</b>.</span></li>
     <li><span>Entrá en <b>Descargar datos personales</b> y tocá <b>Descargar</b>. Confirmá con tu cuenta Samsung.</span></li>
     <li><span>Se guarda una carpeta en <b>Descargas › Samsung Health</b>.</span></li>
-    <li><span>Tocá el botón de abajo y elegí el archivo que empieza con <b>com.samsung.shealth.exercise</b> (termina en .csv).</span></li>
+    <li><span>Tocá el botón de abajo y elegí el archivo de ejercicios: <b>Exercise.csv</b> o el que empieza con <b>com.samsung.shealth.exercise</b>. Si es grande puede tardar unos segundos.</span></li>
   </ol>
   <p class="note">Los nombres de los menús pueden variar un poco según tu versión de Samsung Health. El archivo se lee solo en tu celular: no se sube a ningún lado.</p>
   <button class="pill-btn" id="shPick">Elegir archivo</button>
@@ -385,10 +385,17 @@ function load() {
   } catch {}
   return { custom: [], records: {}, runs: [] };
 }
-// Agrega una salida si no está repetida (misma fecha y casi la misma distancia)
+// ¿Son la misma salida? Si las dos traen hora de inicio (importadas), se comparan por
+// esa hora; si no (cargadas a mano), por fecha, distancia y tiempo parecidos.
+function sameRun(a, b) {
+  if (a.start && b.start) return Math.abs(a.start - b.start) < 90000 && Math.abs(a.km - b.km) < 0.05;
+  if (a.date !== b.date || Math.abs(a.km - b.km) >= 0.1) return false;
+  return !(a.seconds && b.seconds) || Math.abs(a.seconds - b.seconds) <= 0.05 * Math.max(a.seconds, b.seconds);
+}
+// Agrega una salida si no está repetida
 function addRun(r) {
   if (!r.date || !(r.km > 0)) return false;
-  if (state.runs.some(x => x.date === r.date && Math.abs(x.km - r.km) < 0.1)) return false;
+  if (state.runs.some(x => sameRun(x, r))) return false;
   state.runs.push({ id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...r });
   return true;
 }
@@ -684,51 +691,103 @@ const SH_RUNNING = 1002;          // tipo de ejercicio "Correr" en Samsung Healt
 const MATCH_MIN = 0.98, MATCH_MAX = 1.06; // tolerancia de distancia (GPS)
 let impCandidates = [], impSource = '', impRuns = [];
 
-function parseCSV(text) {
-  const rows = []; let row = [], cell = '', q = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (q) {
-      if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
-      else cell += ch;
-    } else if (ch === '"') q = true;
-    else if (ch === ',') { row.push(cell); cell = ''; }
-    else if (ch === '\n' || ch === '\r') {
-      if (ch === '\r' && text[i + 1] === '\n') i++;
-      row.push(cell); rows.push(row); row = []; cell = '';
-    } else cell += ch;
-  }
-  if (cell || row.length) { row.push(cell); rows.push(row); }
-  return rows;
-}
-
-// Devuelve [{km, seconds, date}] con las sesiones de correr del CSV de ejercicios
-function parseSamsungExercise(text) {
-  const rows = parseCSV(text.replace(/^﻿/, ''));
-  const hi = rows.slice(0, 5).findIndex(r =>
-    r.some(c => /(^|\.)duration$/.test(c.trim())) && r.some(c => /(^|\.)distance$/.test(c.trim())));
-  if (hi < 0) throw new Error('formato');
-  const head = rows[hi].map(c => c.trim());
-  const col = name => head.findIndex(h => h === name || h.endsWith('.' + name));
-  const iType = col('exercise_type'), iDist = col('distance'), iDur = col('duration'),
-        iStart = col('start_time'), iOff = col('time_offset');
+// Lee el CSV de ejercicios de Samsung Health POR PARTES (streaming).
+// El archivo puede pesar cientos de MB porque cada salida trae datos de GPS,
+// ritmo y frecuencia cardíaca. Cargarlo entero en memoria hacía caer la página,
+// así que se recorre en trozos y solo se guardan las columnas que usamos.
+// Devuelve [{km, seconds, date}] con las sesiones de correr.
+async function parseSamsungFile(file, onProgress) {
+  const NEEDED = ['exercise_type', 'distance', 'duration', 'start_time', 'time_offset'];
+  const isNeeded = name => NEEDED.find(n => name === n || name.endsWith('.' + n));
+  let head = null, idx = null, keep = null, maxCol = 0;
+  let rowsBeforeHead = 0, row = [], col = 0, cell = '', inQ = false, quotePending = false, atStart = true;
   const runs = [];
-  for (const r of rows.slice(hi + 1)) {
-    if (iType >= 0 && +r[iType] !== SH_RUNNING) continue;
-    const m = parseFloat(r[iDist]), ms = parseFloat(r[iDur]);
-    if (!(m > 0 && ms > 0)) continue;
-    const km = m / 1000, seconds = Math.round(ms / 1000), pace = seconds / km;
-    if (pace < 120 || pace > 900) continue; // descarta datos imposibles (<2:00 o >15:00 /km)
-    runs.push({ km, seconds, date: localDate(r[iStart], r[iOff]) });
+
+  function endCell() {
+    if (!head || keep.has(col)) row[col] = cell;
+    cell = ''; col++;
   }
+  function endRow() {
+    endCell();
+    if (!head) {
+      const names = row.map(c => (c || '').replace(/^﻿/, '').trim());
+      if (names.some(n => /(^|\.)duration$/.test(n)) && names.some(n => /(^|\.)distance$/.test(n))) {
+        head = names; idx = {};
+        NEEDED.forEach(n => idx[n] = names.findIndex(h => isNeeded(h) === n));
+        keep = new Set(Object.values(idx).filter(i => i >= 0));
+        maxCol = Math.max(...keep);
+      } else if (++rowsBeforeHead > 5) throw new Error('formato');
+    } else {
+      const type = idx.exercise_type >= 0 ? +row[idx.exercise_type] : SH_RUNNING;
+      if (type === SH_RUNNING) {
+        const m = parseFloat(row[idx.distance]), ms = parseFloat(row[idx.duration]);
+        if (m > 0 && ms > 0) {
+          const km = m / 1000, seconds = Math.round(ms / 1000), pace = seconds / km;
+          if (pace >= 120 && pace <= 900) // descarta datos imposibles (<2:00 o >15:00 /km)
+            runs.push({ km, seconds, date: localDate(row[idx.start_time], row[idx.time_offset]),
+                        start: Date.parse((row[idx.start_time] || '').trim().replace(' ', 'T') + 'Z') || undefined });
+        }
+      }
+    }
+    row = []; col = 0; atStart = true;
+  }
+
+  function feed(s) {
+    let i = 0;
+    const n = s.length;
+    if (quotePending) {            // la comilla anterior quedó justo al final del trozo
+      quotePending = false;
+      if (s[0] === '"') { if (!head || keep.has(col)) cell += '"'; i = 1; }
+      else inQ = false;
+    }
+    while (i < n) {
+      if (inQ) {
+        // Saltamos el contenido entre comillas de una vez (es lo que ocupa casi todo el archivo)
+        const j = s.indexOf('"', i);
+        const keepIt = !head || keep.has(col);
+        if (j < 0) { if (keepIt) cell += s.slice(i); return; }
+        if (keepIt) cell += s.slice(i, j);
+        if (j + 1 >= n) { quotePending = true; return; }
+        if (s[j + 1] === '"') { if (keepIt) cell += '"'; i = j + 2; }
+        else { inQ = false; i = j + 1; }
+        continue;
+      }
+      const ch = s[i++];
+      if (ch === ',') { endCell(); atStart = true; }
+      else if (ch === '\n') endRow();
+      else if (ch === '\r') { /* ignorar */ }
+      else if (ch === '"' && atStart) { inQ = true; atStart = false; }
+      else { atStart = false; if (!head || keep.has(col)) cell += ch; }
+    }
+  }
+
+  const reader = file.stream().pipeThrough(new TextDecoderStream()).getReader();
+  let done = 0, lastPct = -1;
+  for (;;) {
+    const { value, done: end } = await reader.read();
+    if (end) break;
+    feed(value);
+    done += value.length;
+    const pct = Math.min(99, Math.floor(done / file.size * 100));
+    if (onProgress && pct !== lastPct) { lastPct = pct; onProgress(pct); await new Promise(r => setTimeout(r)); }
+  }
+  if (cell || row.length) endRow();
+  if (!head) throw new Error('formato');
   return runs;
 }
+
+// Fecha local de la salida. start_time viene en UTC; time_offset puede venir
+// como "UTC-0300" (exportaciones viejas) o en milisegundos, ej. -10800000.
 function localDate(start, off) {
   start = (start || '').trim();
   const t = Date.parse(start.replace(' ', 'T') + 'Z');
   if (isNaN(t)) return start.slice(0, 10);
-  const o = /UTC([+-])(\d{2}):?(\d{2})/.exec(off || '');
-  const mins = o ? (o[1] === '-' ? -1 : 1) * (+o[2] * 60 + +o[3]) : -new Date(t).getTimezoneOffset();
+  off = (off || '').trim();
+  let mins;
+  const o = /UTC([+-])(\d{2}):?(\d{2})/.exec(off);
+  if (o) mins = (o[1] === '-' ? -1 : 1) * (+o[2] * 60 + +o[3]);
+  else if (/^-?\d+$/.test(off)) mins = +off / 60000;
+  else mins = -new Date(t).getTimezoneOffset();
   return new Date(t + mins * 60000).toISOString().slice(0, 10);
 }
 
@@ -763,12 +822,16 @@ $('mSamsung').addEventListener('click', () => { $('menuDlg').close(); $('shDlg')
 $('shPick').addEventListener('click', () => $('shFile').click());
 $('shFile').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const btn = $('shPick'); btn.disabled = true; btn.textContent = 'Leyendo… 0%';
   try {
-    const runs = parseSamsungExercise(await f.text());
+    const runs = await parseSamsungFile(f, pct => { btn.textContent = `Leyendo… ${pct}%`; });
     $('shDlg').close(); showImport(runs, 'Samsung Health');
-  } catch {
-    alert('Ese archivo no parece ser el de ejercicios de Samsung Health.\nBuscá el que empieza con "com.samsung.shealth.exercise".');
-  }
+  } catch (err) {
+    console.error(err);
+    alert(err.message === 'formato'
+      ? 'Ese archivo no parece ser el de ejercicios de Samsung Health.\nBuscá «Exercise.csv» o el que empieza con «com.samsung.shealth.exercise».'
+      : 'No se pudo leer el archivo. Probá de nuevo o usá Chrome actualizado.');
+  } finally { btn.disabled = false; btn.textContent = 'Elegir archivo'; }
 });
 $('impForm').addEventListener('submit', e => {
   e.preventDefault();
@@ -791,11 +854,12 @@ function isoLocalDate(t) {
   const d = new Date(t);
   return isNaN(d) ? '' : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
-function makeRun(meters, seconds, date) {
+function makeRun(meters, seconds, startIso) {
   const km = meters / 1000;
   if (!(km > 0 && seconds > 0)) return null;
   const pace = seconds / km;
-  return pace >= 120 && pace <= 900 ? { km, seconds: Math.round(seconds), date } : null;
+  return pace >= 120 && pace <= 900
+    ? { km, seconds: Math.round(seconds), date: isoLocalDate(startIso), start: Date.parse(startIso) || undefined } : null;
 }
 
 // Sesión de "All Sessions" (JSON)
@@ -806,7 +870,7 @@ function parseFitSession(text) {
   if (!(sec > 0)) sec = (Date.parse(o.endTime) - Date.parse(o.startTime)) / 1000;
   const agg = (o.aggregate || []).find(a => a.metricName === 'com.google.distance.delta');
   const meters = agg ? (agg.floatValue ?? agg.intValue) : 0;
-  return makeRun(meters, sec, isoLocalDate(o.startTime));
+  return makeRun(meters, sec, o.startTime);
 }
 
 // Actividad TCX (Fit › Activities, y también Strava, Garmin, etc.)
@@ -824,7 +888,7 @@ function parseTCX(text) {
       }
     }
     const id = [...act.children].find(c => c.localName === 'Id');
-    const r = makeRun(m, sec, isoLocalDate(start || id?.textContent));
+    const r = makeRun(m, sec, start || id?.textContent);
     if (r) runs.push(r);
   }
   return runs;
