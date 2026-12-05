@@ -116,10 +116,40 @@
   .fill { height: 100%; border-radius: 4px; background: var(--accent); }
   .yr-row .v { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; font-size: .95rem; }
   .yr-row .v small { display: block; color: var(--muted); font-weight: 400; font-size: .75rem; }
-  .run-row { display: grid; grid-template-columns: 1fr auto 40px; gap: 8px; align-items: center; padding: 10px 2px; }
+  .run-row { display: grid; grid-template-columns: 1fr auto 14px; gap: 10px; align-items: center; padding: 11px 2px; cursor: pointer; }
   .run-row + .run-row { border-top: 1px solid var(--line); }
+  .run-row:active { background: var(--field); }
   .run-row b { font-variant-numeric: tabular-nums; }
-  .run-row .icon-btn { width: 40px; height: 40px; color: var(--muted); }
+  .run-row .r { text-align: right; font-size: .82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .run-row .r b { display: block; color: var(--text); font-size: .95rem; }
+  .run-row .chev { color: var(--muted); font-size: 1.1rem; }
+  .hr { color: #e5484d; }
+
+  /* ---------- Formulario y detalle de carrera ---------- */
+  textarea {
+    width: 100%; background: var(--field); color: var(--text); border: 0; border-radius: 14px;
+    padding: 14px; font-size: 1rem; font-family: inherit; resize: vertical; font-variant-numeric: tabular-nums;
+  }
+  textarea:focus { outline: 2px solid var(--accent); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .lap-km { margin-top: 8px; color: var(--muted); font-size: .88rem; display: flex; align-items: center; gap: 8px; }
+  .lap-km input { width: 70px; padding: 8px 10px; text-align: center; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .stat { background: var(--field); border-radius: 16px; padding: 12px 10px; text-align: center; }
+  .stat b { display: block; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: .72rem; }
+  .laps-h { display: flex; justify-content: space-between; align-items: baseline; margin: 18px 4px 6px; }
+  .laps-h b { font-size: 1rem; }
+  .laps-h span { color: var(--muted); font-size: .78rem; }
+  .lap { display: grid; grid-template-columns: 48px 1fr 54px 64px; gap: 10px; align-items: center; padding: 6px 4px; font-variant-numeric: tabular-nums; font-size: .9rem; }
+  .lap .n { color: var(--muted); font-size: .8rem; white-space: nowrap; }
+  .lap .tr { height: 10px; border-radius: 0 4px 4px 0; background: var(--field); overflow: hidden; }
+  .lap .fl { height: 100%; border-radius: 0 4px 4px 0; background: color-mix(in srgb, var(--accent) 45%, transparent); }
+  .lap.best .fl { background: var(--accent); }
+  .lap.best .t { color: var(--accent); font-weight: 700; }
+  .lap .t { text-align: right; font-weight: 600; }
+  .lap .p { text-align: right; color: var(--muted); font-size: .8rem; }
+  #detDlg { max-height: calc(100% - 24px); overflow-y: auto; }
 
   /* ---------- Botón flotante ---------- */
   .fab {
@@ -134,7 +164,7 @@
   dialog {
     background: var(--sheet); color: var(--text); border: 0; border-radius: 28px;
     width: min(520px, calc(100% - 16px)); max-height: calc(100% - 32px);
-    margin: auto auto 8px; padding: 24px 22px 12px;
+    margin: auto auto 8px; padding: 24px 22px 12px; overflow-y: auto; overscroll-behavior: contain;
   }
   @media (min-height: 760px) and (min-width: 600px) { dialog { margin: auto; } }
   dialog[open] { animation: up .22s ease-out; }
@@ -223,6 +253,8 @@
   <div class="summary" id="summary"></div>
   <div class="section-label">Récords personales</div>
   <div id="list" style="display:grid;gap:10px"></div>
+  <div class="section-label">Carreras recientes</div>
+  <div class="km-card" id="recentCard"></div>
   <div class="section-label">Kilómetros recorridos</div>
   <div class="km-card" id="kmCard"></div>
   <div class="section-label">Por año</div>
@@ -230,7 +262,7 @@
 </main>
 <button class="fab" id="addBtn">
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-  Registrar tiempo
+  Agregar carrera
 </button>
 <div class="toast" id="toast"></div>
 
@@ -334,19 +366,50 @@
   </form>
 </dialog>
 
-<!-- Agregar salida -->
+<!-- Agregar / editar carrera -->
 <dialog id="runDlg">
   <form method="dialog" id="runForm">
-    <h2>Agregar salida</h2>
-    <label for="runDate">Fecha</label>
-    <input id="runDate" type="date" required>
-    <label for="runKm">Kilómetros recorridos</label>
-    <input id="runKm" type="text" inputmode="decimal" placeholder="Ej: 7,5" required>
+    <h2 id="runTitle">Agregar carrera</h2>
+    <p class="note" style="margin:-8px 4px 4px">Copiá los datos del resumen del entrenamiento en Samsung Health. Solo la fecha y los km son obligatorios.</p>
+    <div class="two">
+      <div><label for="runDate">Fecha</label><input id="runDate" type="date" required></div>
+      <div><label for="runKm">Kilómetros</label><input id="runKm" type="text" inputmode="decimal" placeholder="Ej: 10,02" required></div>
+    </div>
+    <label>Duración</label>
+    <div class="hms">
+      <div><input id="rh" type="number" inputmode="numeric" min="0" max="99" placeholder="0"><span>h</span></div>
+      <div><input id="rm" type="number" inputmode="numeric" min="0" max="59" placeholder="00"><span>m</span></div>
+      <div><input id="rs" type="number" inputmode="numeric" min="0" max="59" placeholder="00"><span>s</span></div>
+    </div>
+    <div class="preview" id="runPreview"></div>
+    <div class="two">
+      <div><label for="runHr">Pulso promedio</label><input id="runHr" type="number" inputmode="numeric" min="30" max="250" placeholder="lpm"></div>
+      <div><label for="runHrMax">Pulso máximo</label><input id="runHrMax" type="number" inputmode="numeric" min="30" max="250" placeholder="lpm"></div>
+    </div>
+    <label for="runKcal">Calorías</label>
+    <input id="runKcal" type="number" inputmode="numeric" min="0" max="10000" placeholder="kcal">
+    <label for="runLaps">Tiempo de cada vuelta</label>
+    <textarea id="runLaps" rows="3" placeholder="Ej: 5:12 5:08 5:15 5:01"></textarea>
+    <div class="lap-km">Cada vuelta mide <input id="runLapKm" type="text" inputmode="decimal" value="1"> km</div>
+    <p class="note" style="margin-top:6px">Separá los tiempos con espacios o comas. Si dejás la duración vacía, se calcula sumando las vueltas.</p>
     <div class="actions">
       <button type="button" class="btn" data-close>Cancelar</button>
-      <button type="submit" class="btn primary">Agregar</button>
+      <button type="submit" class="btn primary">Guardar</button>
     </div>
   </form>
+</dialog>
+
+<!-- Detalle de una carrera -->
+<dialog id="detDlg">
+  <h2 id="detTitle"></h2>
+  <p class="note" id="detSub" style="margin:-8px 4px 14px"></p>
+  <div class="stats" id="detStats"></div>
+  <div id="detLaps"></div>
+  <div class="actions">
+    <button type="button" class="btn danger" id="detDel">Borrar</button>
+    <button type="button" class="btn" id="detEdit">Editar</button>
+    <button type="button" class="btn primary" data-close>Cerrar</button>
+  </div>
 </dialog>
 
 <!-- Salidas de un mes -->
@@ -395,9 +458,18 @@ function sameRun(a, b) {
   return !(a.seconds && b.seconds) || Math.abs(a.seconds - b.seconds) <= 0.05 * Math.max(a.seconds, b.seconds);
 }
 // Agrega una salida si no está repetida
+// Si ya existe, completa los datos que le falten (vueltas, pulso, calorías…) y devuelve false.
+const DETAIL_KEYS = ['start', 'seconds', 'kcal', 'hrAvg', 'hrMax', 'laps'];
 function addRun(r) {
   if (!r.date || !(r.km > 0)) return false;
-  if (state.runs.some(x => sameRun(x, r))) return false;
+  const ex = state.runs.find(x => sameRun(x, r));
+  if (ex) {
+    DETAIL_KEYS.forEach(k => {
+      const v = r[k];
+      if ((ex[k] == null || (k === 'laps' && !ex.laps?.length)) && v != null && !(Array.isArray(v) && !v.length)) ex[k] = v;
+    });
+    return false;
+  }
   state.runs.push({ id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...r });
   return true;
 }
@@ -461,6 +533,7 @@ function render() {
         <div class="info"><div class="dist">${esc(d.label)}</div><div class="meta">${meta}</div></div>
         <div class="right"><div class="time">${fmtTime(r.seconds)}</div><div class="pace">${fmtPace(r.seconds, d.km)}</div></div></div>`;
   }).join('') + `<button class="add-dist" id="addDistCard">+ Agregar distancia (ej: 6 km, 8 km)</button>`;
+  renderRecent();
   renderKm();
 }
 
@@ -501,8 +574,7 @@ function renderKm() {
         </div>`).join('')}
     </div>
     <div class="months">${MESES.map((n, i) => `<span class="${selYear === now.getFullYear() && i === now.getMonth() ? 'now' : ''}">${n[0]}</span>`).join('')}</div>
-    <p class="note" style="text-align:center">Tocá un mes para ver sus salidas</p>
-    <button class="outline-btn" id="addRunBtn">+ Agregar salida</button>`;
+    <p class="note" style="text-align:center">Tocá un mes para ver sus carreras</p>`;
 
   const maxYear = Math.max(0, ...list.map(y => years[y].km));
   $('yearCard').innerHTML = list.length
@@ -520,50 +592,185 @@ $('kmCard').addEventListener('click', e => {
   if (nav && !nav.disabled) { selYear += +nav.dataset.y; renderKm(); return; }
   const col = e.target.closest('[data-m]');
   if (col) return openMonth(+col.dataset.m);
-  if (e.target.closest('#addRunBtn')) {
-    $('runForm').reset();
-    const t = new Date();
-    $('runDate').value = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
-    $('runDlg').showModal();
-  }
 });
 $('yearCard').addEventListener('click', e => {
   const row = e.target.closest('[data-year]');
   if (row) { selYear = +row.dataset.year; renderKm(); $('kmCard').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
 });
+// ---------- Carreras: lista, formulario y detalle ----------
+const runTime = r => r.start || Date.parse(r.date + 'T12:00:00');
+function runRow(r) {
+  const right = r.seconds
+    ? `<b>${fmtTime(r.seconds)}</b>${fmtPace(r.seconds, r.km)}`
+    : '';
+  return `<div class="run-row" data-run="${r.id}">
+      <div><b>${fmtKm(r.km)} km</b>${r.hrAvg ? ` <span class="meta hr">♥ ${r.hrAvg}</span>` : ''}
+        <div class="meta">${fmtDate(r.date)}${r.src ? ' · ' + esc(r.src) : ''}${r.laps?.length ? ` · ${r.laps.length} vueltas` : ''}</div></div>
+      <div class="r">${right}</div><span class="chev">›</span>
+    </div>`;
+}
+function renderRecent() {
+  const runs = [...state.runs].sort((a, b) => runTime(b) - runTime(a)).slice(0, 5);
+  $('recentCard').innerHTML = (runs.length
+    ? runs.map(runRow).join('') + '<p class="note" style="text-align:center">Tocá una carrera para ver vueltas, pulso y calorías</p>'
+    : '<p class="empty-note">Todavía no hay carreras. Agregá la última de tu reloj o importalas desde Samsung Health o Google Fit.</p>')
+    + '<button class="outline-btn" id="addRunBtn">+ Agregar carrera</button>';
+}
+$('recentCard').addEventListener('click', e => {
+  if (e.target.closest('#addRunBtn')) return openRunForm();
+  const row = e.target.closest('[data-run]'); if (row) openDetail(row.dataset.run);
+});
+
+// Convierte "5:12", "1:02:30" o "312" (segundos) a segundos
+function parseDur(t) {
+  const p = t.trim().replace(/[’']/g, ':').replace(/"$/, '').split(':').map(Number);
+  if (!p.length || p.some(x => isNaN(x) || x < 0)) return NaN;
+  return p.reduce((a, x) => a * 60 + x, 0);
+}
+let editingRunId = null;
+function openRunForm(r) {
+  editingRunId = r?.id || null;
+  $('runForm').reset();
+  $('runTitle').textContent = r ? 'Editar carrera' : 'Agregar carrera';
+  const t = new Date();
+  $('runDate').value = r?.date || `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
+  if (r) {
+    $('runKm').value = String(+r.km.toFixed(3)).replace('.', ',');
+    if (r.seconds) {
+      $('rh').value = Math.floor(r.seconds / 3600) || '';
+      $('rm').value = pad(Math.floor(r.seconds % 3600 / 60));
+      $('rs').value = pad(r.seconds % 60);
+    }
+    $('runHr').value = r.hrAvg || ''; $('runHrMax').value = r.hrMax || ''; $('runKcal').value = r.kcal || '';
+    if (r.laps?.length) {
+      $('runLaps').value = r.laps.map(l => fmtTime(l.s)).join(' ');
+      $('runLapKm').value = String(r.laps[0].d).replace('.', ',');
+    }
+  }
+  $('runLaps').dataset.orig = $('runLaps').value;
+  updateRunPreview();
+  $('runDlg').showModal();
+}
+function readRunForm() {
+  const km = parseFloat($('runKm').value.replace(',', '.'));
+  const h = +$('rh').value || 0, m = +$('rm').value || 0, s = +$('rs').value || 0;
+  let seconds = h * 3600 + m * 60 + s;
+  const lapKm = parseFloat($('runLapKm').value.replace(',', '.')) || 1;
+  const tokens = $('runLaps').value.split(/[\s,;]+/).filter(Boolean);
+  const lapSecs = tokens.map(parseDur);
+  const badLaps = lapSecs.some(x => !(x > 0));
+  let laps;
+  if (!badLaps && lapSecs.length) {
+    laps = lapSecs.map(x => ({ d: lapKm, s: x }));
+    const last = km - lapKm * (laps.length - 1); // la última vuelta puede ser más corta
+    if (km > 0 && last > 0.05 && last < lapKm) laps[laps.length - 1].d = +last.toFixed(3);
+    if (!seconds) seconds = lapSecs.reduce((a, x) => a + x, 0);
+  }
+  const int = id => { const v = parseInt($(id).value, 10); return v > 0 ? v : undefined; };
+  return { km, seconds: seconds || undefined, laps, badLaps, hrAvg: int('runHr'), hrMax: int('runHrMax'), kcal: int('runKcal'), bad: m > 59 || s > 59 };
+}
+function updateRunPreview() {
+  const f = readRunForm(), out = [];
+  if (f.badLaps) out.push('Revisá los tiempos de vuelta (formato 5:12)');
+  else if (f.km > 0 && f.seconds) out.push(`Ritmo <b>${fmtPace(f.seconds, f.km)}</b> · ${(f.km / (f.seconds / 3600)).toFixed(2)} km/h`);
+  if (f.laps?.length && !$('rm').value && !$('rh').value && f.seconds) out.push(`Duración por vueltas: <b>${fmtTime(f.seconds)}</b>`);
+  $('runPreview').innerHTML = out.join('<br>');
+}
+['runKm', 'rh', 'rm', 'rs', 'runLaps', 'runLapKm'].forEach(id => $(id).addEventListener('input', updateRunPreview));
+
 $('runForm').addEventListener('submit', e => {
   e.preventDefault();
-  const km = parseFloat($('runKm').value.replace(',', '.'));
-  if (!(km > 0 && km < 500)) { toast('Ingresá los kilómetros'); return; }
-  const date = $('runDate').value;
+  const f = readRunForm(), date = $('runDate').value;
+  if (!(f.km > 0 && f.km < 500)) { toast('Ingresá los kilómetros'); return; }
+  if (f.bad) { toast('Minutos y segundos deben ser entre 0 y 59'); return; }
+  if (f.badLaps) { toast('Revisá los tiempos de vuelta'); return; }
   if (!date) return;
-  state.runs.push({ id: 'r' + Date.now().toString(36), date, km, src: 'Manual' });
+  const data = { date, km: f.km, seconds: f.seconds, hrAvg: f.hrAvg, hrMax: f.hrMax, kcal: f.kcal, laps: f.laps };
+  let run;
+  if (editingRunId) {
+    run = state.runs.find(r => r.id === editingRunId);
+    // Si no tocó las vueltas, se conservan tal cual (pueden tener distancias distintas)
+    if ($('runLaps').value === $('runLaps').dataset.orig) data.laps = run.laps;
+    Object.assign(run, data);
+    Object.keys(run).forEach(k => run[k] === undefined && delete run[k]);
+  } else {
+    Object.keys(data).forEach(k => data[k] === undefined && delete data[k]);
+    const added = addRun({ ...data, src: 'Manual' });
+    run = state.runs.find(r => sameRun(r, data));
+    toast(added ? `+${fmtKm(f.km)} km` : 'Ya estaba cargada: se completaron sus datos');
+  }
   selYear = +date.slice(0, 4);
-  save(); renderKm(); $('runDlg').close(); toast(`+${fmtKm(km)} km`);
+  $('runDlg').close();
+  // ¿Es un récord?
+  if (run?.seconds) {
+    const d = allDists().find(x => run.km >= x.km * MATCH_MIN && run.km <= x.km * MATCH_MAX);
+    const cur = d && state.records[d.id];
+    if (d && (!cur || run.seconds < cur.seconds) &&
+        confirm(`🎉 ${fmtTime(run.seconds)} en ${d.label}${cur ? ` mejora tu récord (${fmtTime(cur.seconds)})` : ' sería tu primer récord en esa distancia'}.\n¿Guardarlo como récord?`)) {
+      state.records[d.id] = { seconds: run.seconds, date: run.date, name: run.src === 'Manual' ? '' : run.src };
+      toast(`¡Nuevo récord en ${d.label}!`);
+    }
+  }
+  save(); render();
+  if (detailId) openDetail(detailId);
+  if ($('monthDlg').open) openMonth(openMonthIdx);
+});
+
+let detailId = null;
+function openDetail(id) {
+  const r = state.runs.find(x => x.id === id);
+  if (!r) { detailId = null; if ($('detDlg').open) $('detDlg').close(); return; }
+  detailId = id;
+  $('detTitle').textContent = `${fmtKm(r.km)} km · ${fmtDate(r.date)}`;
+  $('detSub').textContent = [r.src, r.start ? new Date(r.start).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) + ' h' : ''].filter(Boolean).join(' · ');
+  const stat = (v, l) => `<div class="stat"><b>${v ?? '—'}</b><span>${l}</span></div>`;
+  $('detStats').innerHTML =
+    stat(r.seconds ? fmtTime(r.seconds) : null, 'Duración') +
+    stat(r.seconds ? fmtPace(r.seconds, r.km).replace(' /km', '') : null, 'Ritmo /km') +
+    stat(r.seconds ? (r.km / (r.seconds / 3600)).toFixed(1) : null, 'km/h') +
+    stat(r.hrAvg ? `<span class="hr">♥</span> ${r.hrAvg}` : null, 'Pulso prom.') +
+    stat(r.hrMax, 'Pulso máx.') +
+    stat(r.kcal, 'Calorías');
+  if (r.laps?.length) {
+    const paces = r.laps.map(l => l.s / l.d), best = Math.min(...paces), slow = Math.max(...paces);
+    const bestIdx = paces.indexOf(best);
+    $('detLaps').innerHTML = `<div class="laps-h"><b>Vueltas</b><span>barra más larga = más rápida</span></div>` +
+      r.laps.map((l, i) => `
+        <div class="lap ${i === bestIdx ? 'best' : ''}" title="Vuelta ${i + 1}: ${fmtTime(l.s)} · ${fmtPace(l.s, l.d)}">
+          <span class="n">${l.d === 1 ? `km ${i + 1}` : `${fmtKm(l.d)} km`}</span>
+          <div class="tr"><div class="fl" style="width:${Math.max(8, (best / paces[i]) ** 3 * 100)}%"></div></div>
+          <span class="t">${fmtTime(l.s)}</span>
+          <span class="p">${fmtPace(l.s, l.d).replace(' /km', '')}/km</span>
+        </div>`).join('');
+  } else {
+    $('detLaps').innerHTML = '<p class="note">Esta carrera no tiene tiempos por vuelta. Podés agregarlos con «Editar».</p>';
+  }
+  if (!$('detDlg').open) $('detDlg').showModal();
+}
+$('detDlg').addEventListener('close', () => { detailId = null; });
+$('detEdit').addEventListener('click', () => {
+  const r = state.runs.find(x => x.id === detailId); if (r) openRunForm(r);
+});
+$('detDel').addEventListener('click', () => {
+  if (!confirm('¿Borrar esta carrera? También se resta de tus kilómetros.')) return;
+  state.runs = state.runs.filter(r => r.id !== detailId);
+  save(); render(); $('detDlg').close(); toast('Carrera borrada');
+  if ($('monthDlg').open) openMonth(openMonthIdx);
 });
 
 let openMonthIdx = 0;
 function openMonth(m) {
   openMonthIdx = m;
   const key = `${selYear}-${pad(m + 1)}`;
-  const runs = state.runs.filter(r => r.date.startsWith(key)).sort((a, b) => a.date.localeCompare(b.date));
+  const runs = state.runs.filter(r => r.date.startsWith(key)).sort((a, b) => runTime(a) - runTime(b));
   const total = runs.reduce((a, r) => a + r.km, 0);
   $('monthTitle').textContent = `${MESES[m]} ${selYear}`;
-  $('monthSub').textContent = `${fmtKm(total)} km · ${runs.length} ${runs.length === 1 ? 'salida' : 'salidas'}`;
-  $('monthList').innerHTML = runs.length ? runs.map(r => `
-    <div class="run-row">
-      <div><b>${fmtKm(r.km)} km</b>${r.seconds ? ` · ${fmtTime(r.seconds)}` : ''}<div class="meta">${fmtDate(r.date)} · ${esc(r.src || '')}</div></div>
-      <span class="meta">${r.seconds ? fmtPace(r.seconds, r.km) : ''}</span>
-      <button class="icon-btn" data-del="${r.id}" aria-label="Borrar salida">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
-    </div>`).join('') : '<p class="empty-note">No hay salidas este mes.</p>';
+  $('monthSub').textContent = `${fmtKm(total)} km · ${runs.length} ${runs.length === 1 ? 'carrera' : 'carreras'}`;
+  $('monthList').innerHTML = runs.length ? runs.map(runRow).join('') : '<p class="empty-note">No hay carreras este mes.</p>';
   if (!$('monthDlg').open) $('monthDlg').showModal();
 }
 $('monthList').addEventListener('click', e => {
-  const id = e.target.closest('[data-del]')?.dataset.del; if (!id) return;
-  if (!confirm('¿Borrar esta salida de tus kilómetros?')) return;
-  state.runs = state.runs.filter(r => r.id !== id);
-  save(); renderKm(); openMonth(openMonthIdx);
+  const row = e.target.closest('[data-run]'); if (row) openDetail(row.dataset.run);
 });
 
 $('list').addEventListener('click', e => {
@@ -636,8 +843,8 @@ $('recDelete').addEventListener('click', () => {
   if (!confirm('¿Borrar este registro?')) return;
   delete state.records[editingId]; save(); render(); $('recDlg').close(); toast('Borrado');
 });
-$('addBtn').addEventListener('click', () => openRecord());
-$('topAdd').addEventListener('click', () => openRecord());
+$('addBtn').addEventListener('click', () => openRunForm());
+$('topAdd').addEventListener('click', () => openRunForm());
 
 // ---------- Menú y distancias ----------
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
@@ -699,7 +906,8 @@ let impCandidates = [], impSource = '', impRuns = [];
 // así que se recorre en trozos y solo se guardan las columnas que usamos.
 // Devuelve [{km, seconds, date}] con las sesiones de correr.
 async function parseSamsungFile(file, onProgress) {
-  const NEEDED = ['exercise_type', 'distance', 'duration', 'start_time', 'time_offset'];
+  const NEEDED = ['exercise_type', 'distance', 'duration', 'start_time', 'time_offset',
+                  'calorie', 'mean_heart_rate', 'max_heart_rate', 'live_data'];
   const isNeeded = name => NEEDED.find(n => name === n || name.endsWith('.' + n));
   let head = null, idx = null, keep = null, maxCol = 0;
   let rowsBeforeHead = 0, row = [], col = 0, cell = '', inQ = false, quotePending = false, atStart = true;
@@ -725,9 +933,14 @@ async function parseSamsungFile(file, onProgress) {
         const m = parseFloat(row[idx.distance]), ms = parseFloat(row[idx.duration]);
         if (m > 0 && ms > 0) {
           const km = m / 1000, seconds = Math.round(ms / 1000), pace = seconds / km;
-          if (pace >= 120 && pace <= 900) // descarta datos imposibles (<2:00 o >15:00 /km)
+          if (pace >= 120 && pace <= 900) { // descarta datos imposibles (<2:00 o >15:00 /km)
+            const num = i => { const v = parseFloat(row[i]); return v > 0 ? v : undefined; };
+            const hrAvg = num(idx.mean_heart_rate), hrMax = num(idx.max_heart_rate), kcal = num(idx.calorie);
             runs.push({ km, seconds, date: localDate(row[idx.start_time], row[idx.time_offset]),
-                        start: Date.parse((row[idx.start_time] || '').trim().replace(' ', 'T') + 'Z') || undefined });
+                        start: Date.parse((row[idx.start_time] || '').trim().replace(' ', 'T') + 'Z') || undefined,
+                        hrAvg: hrAvg && Math.round(hrAvg), hrMax: hrMax && Math.round(hrMax),
+                        kcal: kcal && Math.round(kcal), laps: lapsFromLive(row[idx.live_data], seconds, km) });
+          }
         }
       }
     }
@@ -776,6 +989,42 @@ async function parseSamsungFile(file, onProgress) {
   if (cell || row.length) endRow();
   if (!head) throw new Error('formato');
   return runs;
+}
+
+// Calcula el tiempo de cada vuelta de 1 km a partir de live_data (la grabación
+// segundo a segundo del reloj: cada muestra trae la distancia recorrida desde la anterior).
+// Devuelve [{d: km de la vuelta, s: segundos}] o undefined si no alcanza la información.
+function lapsFromLive(text, totalSec, totalKm) {
+  if (!text || text.length < 10) return undefined;
+  let arr;
+  try { arr = JSON.parse(text); } catch { return undefined; }
+  if (!Array.isArray(arr)) return undefined;
+  const pts = arr.filter(e => e && typeof e.distance === 'number' && e.start_time > 0)
+                 .sort((a, b) => a.start_time - b.start_time);
+  if (pts.length < 2) return undefined;
+  const laps = [];
+  let dist = 0, moving = 0, lapStart = 0, mark = 1000, prevT = pts[0].start_time;
+  for (const p of pts) {
+    let dt = p.start_time - prevT;
+    if (dt > 10000 && p.distance < 10) dt = 0; // pausa: no avanzó, no cuenta el tiempo
+    prevT = p.start_time;
+    moving += dt; dist += p.distance;
+    while (dist >= mark) { // momento exacto en que cruzó cada km (interpolado)
+      const frac = p.distance > 0 ? (dist - mark) / p.distance : 0;
+      const tCross = moving - frac * dt;
+      laps.push({ d: 1, s: (tCross - lapStart) / 1000 });
+      lapStart = tCross; mark += 1000;
+    }
+  }
+  const rest = dist - (mark - 1000);
+  if (rest >= 50) laps.push({ d: rest / 1000, s: (moving - lapStart) / 1000 });
+  if (laps.length < 2) return undefined;
+  // Si la grabación no cuadra con la duración o la distancia oficiales (pausas mal
+  // registradas, GPS cortado), no se muestran vueltas: mejor nada que datos falsos.
+  const sum = laps.reduce((a, l) => a + l.s, 0), k = totalSec / sum;
+  if (!(k > 0.85 && k < 1.18) || dist < totalKm * 1000 * 0.9) return undefined;
+  // Ajusta a la duración oficial de la sesión
+  return laps.map(l => ({ d: +l.d.toFixed(3), s: Math.round(l.s * k) }));
 }
 
 // Fecha local de la salida. start_time viene en UTC; time_offset puede venir
@@ -856,12 +1105,12 @@ function isoLocalDate(t) {
   const d = new Date(t);
   return isNaN(d) ? '' : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
-function makeRun(meters, seconds, startIso) {
+function makeRun(meters, seconds, startIso, extra = {}) {
   const km = meters / 1000;
   if (!(km > 0 && seconds > 0)) return null;
   const pace = seconds / km;
   return pace >= 120 && pace <= 900
-    ? { km, seconds: Math.round(seconds), date: isoLocalDate(startIso), start: Date.parse(startIso) || undefined } : null;
+    ? { km, seconds: Math.round(seconds), date: isoLocalDate(startIso), start: Date.parse(startIso) || undefined, ...extra } : null;
 }
 
 // Sesión de "All Sessions" (JSON)
@@ -872,7 +1121,9 @@ function parseFitSession(text) {
   if (!(sec > 0)) sec = (Date.parse(o.endTime) - Date.parse(o.startTime)) / 1000;
   const agg = (o.aggregate || []).find(a => a.metricName === 'com.google.distance.delta');
   const meters = agg ? (agg.floatValue ?? agg.intValue) : 0;
-  return makeRun(meters, sec, o.startTime);
+  const cal = (o.aggregate || []).find(a => a.metricName === 'com.google.calories.expended');
+  const kcal = cal ? Math.round(cal.floatValue ?? cal.intValue) : undefined;
+  return makeRun(meters, sec, o.startTime, kcal > 0 ? { kcal } : {});
 }
 
 // Actividad TCX (Fit › Activities, y también Strava, Garmin, etc.)
@@ -881,16 +1132,30 @@ function parseTCX(text) {
   const runs = [];
   for (const act of doc.getElementsByTagNameNS('*', 'Activity')) {
     if (!/^running/i.test(act.getAttribute('Sport') || '')) continue;
-    let sec = 0, m = 0, start = '';
+    let sec = 0, m = 0, start = '', kcal = 0, hrSum = 0, hrSec = 0, hrMax = 0;
+    const laps = [];
     for (const lap of act.getElementsByTagNameNS('*', 'Lap')) {
       start = start || lap.getAttribute('StartTime');
+      let ls = 0, lm = 0, lhr = 0;
       for (const ch of lap.children) {
-        if (ch.localName === 'TotalTimeSeconds') sec += parseFloat(ch.textContent) || 0;
-        if (ch.localName === 'DistanceMeters') m += parseFloat(ch.textContent) || 0;
+        const v = parseFloat(ch.textContent) || 0;
+        if (ch.localName === 'TotalTimeSeconds') ls = v;
+        if (ch.localName === 'DistanceMeters') lm = v;
+        if (ch.localName === 'Calories') kcal += v;
+        if (ch.localName === 'AverageHeartRateBpm') lhr = v;
+        if (ch.localName === 'MaximumHeartRateBpm') hrMax = Math.max(hrMax, v);
       }
+      sec += ls; m += lm;
+      if (lhr) { hrSum += lhr * ls; hrSec += ls; }
+      if (ls > 0 && lm > 0) laps.push({ d: +(lm / 1000).toFixed(3), s: Math.round(ls) });
     }
     const id = [...act.children].find(c => c.localName === 'Id');
-    const r = makeRun(m, sec, start || id?.textContent);
+    const extra = {};
+    if (kcal) extra.kcal = Math.round(kcal);
+    if (hrSec) extra.hrAvg = Math.round(hrSum / hrSec);
+    if (hrMax) extra.hrMax = Math.round(hrMax);
+    if (laps.length > 1) extra.laps = laps;
+    const r = makeRun(m, sec, start || id?.textContent, extra);
     if (r) runs.push(r);
   }
   return runs;
