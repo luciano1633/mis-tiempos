@@ -125,6 +125,20 @@
   .run-row .chev { color: var(--muted); font-size: 1.1rem; }
   .hr { color: #e5484d; }
 
+  /* ---------- Mi año corriendo ---------- */
+  .wr-open { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; background: var(--accent-soft); color: var(--text); border: 0; border-radius: 26px; padding: 18px 20px; font-family: inherit; cursor: pointer; }
+  .wr-open b { display: block; font-size: 1.02rem; font-weight: 600; }
+  .wr-open span { color: var(--muted); font-size: .82rem; }
+  .wr-open svg { width: 28px; height: 28px; color: var(--accent); flex: none; }
+  #wrCanvas { display: block; margin: 0 auto 14px; max-width: 100%; max-height: 46vh; border-radius: 16px; cursor: pointer; }
+  .seg { display: flex; background: var(--field); border-radius: 14px; padding: 4px; margin-top: 8px; }
+  .seg button { flex: 1; border: 0; background: transparent; color: var(--muted); font: 600 .88rem inherit; font-family: inherit; padding: 10px 4px; border-radius: 11px; cursor: pointer; }
+  .seg button.on { background: var(--card); color: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .wr-ctl button:disabled { opacity: .55; }
+  .wr-save { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  .wr-save .outline-btn, .wr-save .pill-btn { margin-top: 0; }
+  .wr-save .pill-btn { grid-column: 1 / -1; }
+
   /* ---------- Formulario y detalle de carrera ---------- */
   textarea {
     width: 100%; background: var(--field); color: var(--text); border: 0; border-radius: 14px;
@@ -251,6 +265,10 @@
 </div>
 <main>
   <div class="summary" id="summary"></div>
+  <button class="wr-open" id="wrOpen">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V11M10 20V4M16 20v-6M21 20H3"/></svg>
+    <div><b>Mi año corriendo</b><span>Creá tu resumen del año en imagen o video</span></div>
+  </button>
   <div class="section-label">Récords personales</div>
   <div id="list" style="display:grid;gap:10px"></div>
   <div class="section-label">Carreras recientes</div>
@@ -364,6 +382,36 @@
       <button type="submit" class="btn primary" id="impSave">Guardar</button>
     </div>
   </form>
+</dialog>
+
+<!-- Mi año corriendo -->
+<dialog id="wrDlg">
+  <h2>Mi año corriendo</h2>
+  <canvas id="wrCanvas" role="img" title="Tocá para repetir la animación"></canvas>
+  <div class="wr-ctl">
+    <select id="wrYear" aria-label="Año"></select>
+    <div class="seg" role="group" aria-label="Diseño">
+      <button type="button" data-wr="tpl" data-v="resumen">Resumen</button>
+      <button type="button" data-wr="tpl" data-v="calendario">Calendario</button>
+    </div>
+    <div class="seg" role="group" aria-label="Formato">
+      <button type="button" data-wr="size" data-v="feed">Publicación 3:4</button>
+      <button type="button" data-wr="size" data-v="historia">Historia 9:16</button>
+    </div>
+    <div class="seg" role="group" aria-label="Color">
+      <button type="button" data-wr="theme" data-v="oscuro">Oscuro</button>
+      <button type="button" data-wr="theme" data-v="claro">Claro</button>
+      <button type="button" data-wr="theme" data-v="verde">Verde</button>
+    </div>
+    <div class="wr-save">
+      <button type="button" class="pill-btn" id="wrShare">Compartir imagen</button>
+      <button type="button" class="outline-btn" id="wrSave">Guardar imagen</button>
+      <button type="button" class="outline-btn" id="wrVideo">Guardar video</button>
+      <button type="button" class="pill-btn hidden" id="wrShareVideo">Compartir video</button>
+    </div>
+  </div>
+  <p class="note">El video dura 9 segundos: dejá la app abierta mientras se graba. Se crea en tu celular y no se sube a ningún lado.</p>
+  <div class="actions"><button type="button" class="btn" data-close>Cerrar</button></div>
 </dialog>
 
 <!-- Agregar / editar carrera -->
@@ -502,7 +550,9 @@ function badgeText(d) {
 }
 function esc(t) { return String(t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function toast(msg) {
-  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  const t = $('toast');
+  ($('wrDlg').open ? $('wrDlg') : document.body).append(t); // si no, queda tapado por la ventana abierta
+  t.textContent = msg; t.classList.add('show');
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2200);
 }
 
@@ -1264,5 +1314,6 @@ $('gfFile').addEventListener('change', async e => {
 render();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
+<script src="resumen.js"></script>
 </body>
 </html>
