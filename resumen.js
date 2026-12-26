@@ -3,14 +3,15 @@
 // en el propio dispositivo; no se envía nada a ningún lado.
 
 const WR_THEMES = {
-  oscuro: { bg: '#0b0d0f', card: '#1a1d21', text: '#f5f5f7', muted: '#9a9aa2', accent: '#2fcf85', accentRgb: '47,207,133', empty: '#24282d' },
-  claro:  { bg: '#f4f4f6', card: '#ffffff', text: '#111114', muted: '#6d6d75', accent: '#12995a', accentRgb: '18,153,90', empty: '#e3e3e8' },
-  verde:  { bg: '#0c6b40', card: '#1a7a4e', text: '#ffffff', muted: '#c4e6d5', accent: '#ffffff', accentRgb: '255,255,255', empty: '#1a7a4e' },
+  oscuro: { bg: '#0b0d0f', card: '#1a1d21', text: '#f5f5f7', muted: '#9a9aa2', accent: '#2fcf85', accentRgb: '47,207,133', empty: '#24282d', lineRgb: '235,235,240', lineAlpha: 0.8, hot: '#2fcf85' },
+  claro:  { bg: '#f4f4f6', card: '#ffffff', text: '#111114', muted: '#6d6d75', accent: '#12995a', accentRgb: '18,153,90', empty: '#e3e3e8', lineRgb: '40,40,46', lineAlpha: 0.7, hot: '#12995a' },
+  verde:  { bg: '#0c6b40', card: '#1a7a4e', text: '#ffffff', muted: '#c4e6d5', accent: '#ffffff', accentRgb: '255,255,255', empty: '#1a7a4e', lineRgb: '225,245,235', lineAlpha: 0.7, hot: '#ffd34d' },
+  naranja: { bg: '#1b1a1c', card: '#29282b', text: '#ffffff', muted: '#a3a1a6', accent: '#ff6a1f', accentRgb: '255,106,31', empty: '#312f33', lineRgb: '240,238,242', lineAlpha: 0.8, hot: '#ff5a14' },
 };
 const WR_SIZES = { feed: [1080, 1440], historia: [1080, 1920] };
-const WR_VIDEO_S = 9;   // duración del video
-const WR_ANIM_S = 4.5;  // a los 4,5 s ya está todo dibujado
-const wr = { year: 0, size: 'feed', tpl: 'resumen', theme: 'oscuro', stats: null, raf: 0, busy: false, video: null };
+const WR_VIDEO_S = 10;  // duración del video
+const wrAnimS = () => RT_TPLS.includes(wr.tpl) ? RT_END : 4.5; // segundo en que ya está todo dibujado
+const wr = { year: 0, size: 'feed', tpl: '', theme: 'naranja', stats: null, raf: 0, busy: false, video: null };
 
 function wrStats(year) {
   const today = new Date(), isCurrent = year === today.getFullYear();
@@ -33,6 +34,7 @@ function wrStats(year) {
     return t.length ? { label: d.label, s: Math.min(...t) } : null;
   }).filter(Boolean).slice(-4);
   return {
+    rt: rtPrepare(runs),
     year, km, n: runs.length, sec, months, days, bests, prevKm,
     pace: sec ? sec / sum(timed, r => r.km) : 0,
     longest: Math.max(0, ...runs.map(r => r.km)),
@@ -70,6 +72,11 @@ function wrDraw(ctx, W, H, s, th, tpl, t) {
   };
 
   ctx.fillStyle = th.bg; ctx.fillRect(0, 0, W, H);
+
+  if (RT_TPLS.includes(tpl) && s.rt.longest) {
+    rtDraw(ctx, W, H, s, th, tpl, t, { font, text });
+    return text('Mis Tiempos', W / 2, H - (story ? 210 : 44), 26, { w: 600, color: th.muted, align: 'center', alpha: ease(3.6, 0.6) });
+  }
 
   // Encabezado
   const h0 = ease(0, 0.6);
@@ -174,7 +181,7 @@ function wrPlay() {
   const step = now => {
     const t = Math.max(0, (now - t0) / 1000);
     wrPaint(t);
-    if (t < WR_ANIM_S && $('wrDlg').open) wr.raf = requestAnimationFrame(step);
+    if (t < wrAnimS() && $('wrDlg').open) wr.raf = requestAnimationFrame(step);
   };
   wr.raf = requestAnimationFrame(step);
 }
@@ -182,6 +189,9 @@ function wrRefresh() {
   wr.video = null; $('wrShareVideo').classList.add('hidden');
   wr.stats = wrStats(wr.year);
   [wrCanvas.width, wrCanvas.height] = WR_SIZES[wr.size];
+  const withGps = wr.stats.rt.routes.length, need = RT_TPLS.includes(wr.tpl) && !withGps;
+  $('wrNeed').classList.toggle('hidden', !need);
+  $('wrNeedText').textContent = `Esta animación dibuja tus recorridos GPS y en ${wr.year} todavía no hay ninguno guardado. Volvé a importar tu archivo: se agregan a tus carreras sin duplicarlas. Mientras tanto ves el Resumen.`;
   document.querySelectorAll('#wrDlg [data-wr]').forEach(b => {
     const on = wr[b.dataset.wr] === b.dataset.v;
     b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
@@ -193,6 +203,7 @@ $('wrOpen').addEventListener('click', () => {
   const years = [...new Set(state.runs.map(r => +r.date.slice(0, 4)))].sort((a, b) => b - a);
   if (!years.length) return toast('Primero agregá o importá carreras');
   if (!years.includes(wr.year)) wr.year = years[0];
+  if (!wr.tpl) wr.tpl = state.runs.some(r => r.route) ? 'meses' : 'resumen';
   $('wrYear').innerHTML = years.map(y => `<option ${y === wr.year ? 'selected' : ''}>${y}</option>`).join('');
   $('wrDlg').showModal();
   wrRefresh();
@@ -203,6 +214,7 @@ $('wrDlg').addEventListener('click', e => {
   if (b) { wr[b.dataset.wr] = b.dataset.v; wrRefresh(); }
 });
 wrCanvas.addEventListener('click', wrPlay);
+$('wrNeedBtn').addEventListener('click', () => { $('wrDlg').close(); $('shDlg').showModal(); });
 
 // ---------- Guardar y compartir ----------
 const wrName = ext => `mi-anio-corriendo-${wr.year}.${ext}`;

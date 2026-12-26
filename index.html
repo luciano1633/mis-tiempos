@@ -134,6 +134,8 @@
   .seg { display: flex; background: var(--field); border-radius: 14px; padding: 4px; margin-top: 8px; }
   .seg button { flex: 1; border: 0; background: transparent; color: var(--muted); font: 600 .88rem inherit; font-family: inherit; padding: 10px 4px; border-radius: 11px; cursor: pointer; }
   .seg button.on { background: var(--card); color: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .seg3 { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .wr-need { text-align: center; margin: 0 0 12px; }
   .wr-ctl button:disabled { opacity: .55; }
   .wr-save { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
   .wr-save .outline-btn, .wr-save .pill-btn { margin-top: 0; }
@@ -365,7 +367,7 @@
     <li><span>Cuando te llegue el correo de Google, descargá el <b>.zip</b> al celular.</span></li>
     <li><span>Tocá el botón de abajo y elegí ese <b>.zip</b> (no hace falta descomprimirlo).</span></li>
   </ol>
-  <p class="note">Usá el <b>.zip completo</b> para traer todo: las sesiones dan distancia, duración y calorías, y los archivos de <b>Fit › Activities</b> agregan las <b>vueltas y el pulso</b>. También podés elegir directamente los <b>.json</b> de <b>Fit › All Sessions</b> junto con los <b>.tcx</b> de <b>Fit › Activities</b>. La exportación puede tardar desde minutos hasta horas. Los archivos se leen solo en tu celular.</p>
+  <p class="note">Usá el <b>.zip completo</b> para traer todo: las sesiones dan distancia, duración y calorías, y los archivos de <b>Fit › Activities</b> agregan las <b>vueltas, el pulso y el recorrido</b>. También podés elegir directamente los <b>.json</b> de <b>Fit › All Sessions</b> junto con los <b>.tcx</b> de <b>Fit › Activities</b>. La exportación puede tardar desde minutos hasta horas. Los archivos se leen solo en tu celular.</p>
   <button class="pill-btn" id="gfPick">Elegir archivo</button>
   <input type="file" id="gfFile" accept=".zip,.json,.tcx,application/zip,application/json" multiple class="hidden">
   <div class="actions"><button class="btn" data-close>Cancelar</button></div>
@@ -388,9 +390,14 @@
 <dialog id="wrDlg">
   <h2>Mi año corriendo</h2>
   <canvas id="wrCanvas" role="img" title="Tocá para repetir la animación"></canvas>
+  <div class="note wr-need hidden" id="wrNeed"><span id="wrNeedText"></span><button type="button" class="outline-btn" id="wrNeedBtn">Importar de Samsung Health</button></div>
   <div class="wr-ctl">
     <select id="wrYear" aria-label="Año"></select>
-    <div class="seg" role="group" aria-label="Diseño">
+    <div class="seg seg3" role="group" aria-label="Diseño">
+      <button type="button" data-wr="tpl" data-v="meses">Meses</button>
+      <button type="button" data-wr="tpl" data-v="vuelo">Vuelo</button>
+      <button type="button" data-wr="tpl" data-v="capas">Capas</button>
+      <button type="button" data-wr="tpl" data-v="trazos">Trazos</button>
       <button type="button" data-wr="tpl" data-v="resumen">Resumen</button>
       <button type="button" data-wr="tpl" data-v="calendario">Calendario</button>
     </div>
@@ -399,6 +406,7 @@
       <button type="button" data-wr="size" data-v="historia">Historia 9:16</button>
     </div>
     <div class="seg" role="group" aria-label="Color">
+      <button type="button" data-wr="theme" data-v="naranja">Naranja</button>
       <button type="button" data-wr="theme" data-v="oscuro">Oscuro</button>
       <button type="button" data-wr="theme" data-v="claro">Claro</button>
       <button type="button" data-wr="theme" data-v="verde">Verde</button>
@@ -410,7 +418,7 @@
       <button type="button" class="pill-btn hidden" id="wrShareVideo">Compartir video</button>
     </div>
   </div>
-  <p class="note">El video dura 9 segundos: dejá la app abierta mientras se graba. Se crea en tu celular y no se sube a ningún lado.</p>
+  <p class="note">El video dura unos 10 segundos: dejá la app abierta mientras se graba. Se crea en tu celular y no se sube a ningún lado.</p>
   <div class="actions"><button type="button" class="btn" data-close>Cerrar</button></div>
 </dialog>
 
@@ -507,7 +515,7 @@ function sameRun(a, b) {
 }
 // Agrega una salida si no está repetida
 // Si ya existe, completa los datos que le falten (vueltas, pulso, calorías…) y devuelve false.
-const DETAIL_KEYS = ['start', 'seconds', 'kcal', 'hrAvg', 'hrMax', 'laps'];
+const DETAIL_KEYS = ['start', 'seconds', 'kcal', 'hrAvg', 'hrMax', 'laps', 'route'];
 function addRun(r) {
   if (!r.date || !(r.km > 0)) return false;
   const ex = state.runs.find(x => sameRun(x, r));
@@ -957,7 +965,7 @@ let impCandidates = [], impSource = '', impRuns = [];
 // Devuelve [{km, seconds, date}] con las sesiones de correr.
 async function parseSamsungFile(file, onProgress) {
   const NEEDED = ['exercise_type', 'distance', 'duration', 'start_time', 'time_offset',
-                  'calorie', 'mean_heart_rate', 'max_heart_rate', 'live_data'];
+                  'calorie', 'mean_heart_rate', 'max_heart_rate', 'live_data', 'location_data'];
   const isNeeded = name => NEEDED.find(n => name === n || name.endsWith('.' + n));
   let head = null, idx = null, keep = null, maxCol = 0;
   let rowsBeforeHead = 0, row = [], col = 0, cell = '', inQ = false, quotePending = false, atStart = true;
@@ -989,7 +997,8 @@ async function parseSamsungFile(file, onProgress) {
             runs.push({ km, seconds, date: localDate(row[idx.start_time], row[idx.time_offset]),
                         start: Date.parse((row[idx.start_time] || '').trim().replace(' ', 'T') + 'Z') || undefined,
                         hrAvg: hrAvg && Math.round(hrAvg), hrMax: hrMax && Math.round(hrMax),
-                        kcal: kcal && Math.round(kcal), laps: lapsFromLive(row[idx.live_data], seconds, km) });
+                        kcal: kcal && Math.round(kcal), laps: lapsFromLive(row[idx.live_data], seconds, km),
+                        route: routeFromSamsung(row[idx.location_data]) });
           }
         }
       }
@@ -1150,11 +1159,18 @@ $('impForm').addEventListener('submit', e => {
     state.records[c.d.id] = { seconds: c.run.seconds, date: c.run.date, name: impSource };
     n++;
   });
+  const withRoute = () => state.runs.filter(r => r.route).length, before = withRoute();
   const added = impRuns.filter(r => addRun({ ...r, src: impSource })).length;
-  save(); render(); $('impDlg').close();
+  const routes = withRoute() - before;
+  try { save(); } catch { // sin lugar: se guardan los datos y se dejan afuera los recorridos nuevos
+    state.runs.forEach(r => { delete r.route; });
+    save(); alert('No entraron los recorridos en la memoria del navegador. Las carreras sí se guardaron.');
+  }
+  render(); $('impDlg').close();
   const parts = [];
   if (n) parts.push(`${n} ${n === 1 ? 'récord' : 'récords'}`);
   if (added) parts.push(`${added} ${added === 1 ? 'salida' : 'salidas'}`);
+  if (routes) parts.push(`${routes} ${routes === 1 ? 'recorrido' : 'recorridos'}`);
   toast(parts.length ? `Importado: ${parts.join(' · ')}` : 'No había nada nuevo');
 });
 
@@ -1195,7 +1211,7 @@ function parseTCX(text) {
   for (const act of doc.getElementsByTagNameNS('*', 'Activity')) {
     if (!/^running/i.test(act.getAttribute('Sport') || '')) continue;
     let sec = 0, m = 0, start = '', kcal = 0, hrSum = 0, hrSec = 0, hrMax = 0;
-    const laps = [], pts = [], hrs = [];
+    const laps = [], pts = [], hrs = [], geo = [];
     let prevCum = null;
     // Puntos de la grabación (cada pocos segundos): distancia acumulada y pulso
     for (const tp of act.getElementsByTagNameNS('*', 'Trackpoint')) {
@@ -1204,6 +1220,7 @@ function parseTCX(text) {
         if (ch.localName === 'Time') t = Date.parse(ch.textContent);
         if (ch.localName === 'DistanceMeters') cum = parseFloat(ch.textContent);
         if (ch.localName === 'HeartRateBpm') bpm = parseFloat(ch.textContent);
+        if (ch.localName === 'Position') geo.push({ lat: parseFloat(ch.getElementsByTagNameNS('*', 'LatitudeDegrees')[0]?.textContent), lon: parseFloat(ch.getElementsByTagNameNS('*', 'LongitudeDegrees')[0]?.textContent) });
       }
       if (bpm >= 30 && bpm <= 250) hrs.push(bpm);
       if (t > 0 && cum >= 0) { pts.push({ t, d: prevCum == null ? 0 : Math.max(0, cum - prevCum) }); prevCum = cum; }
@@ -1235,6 +1252,8 @@ function parseTCX(text) {
     if (!m && prevCum) m = prevCum;
     if (laps.length > 1) extra.laps = laps;
     else { const calc = lapsFromPoints(pts, sec, m / 1000); if (calc) extra.laps = calc; }
+    const route = routeFromPoints(geo);
+    if (route) extra.route = route;
     const r = makeRun(m, sec, start || id?.textContent, extra);
     if (r) runs.push(r);
   }
@@ -1314,6 +1333,7 @@ $('gfFile').addEventListener('change', async e => {
 render();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
+<script src="recorridos.js"></script>
 <script src="resumen.js"></script>
 </body>
 </html>
