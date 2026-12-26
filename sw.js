@@ -1,4 +1,4 @@
-﻿const CACHE = 'mis-tiempos-v11';
+﻿const CACHE = 'mis-tiempos-v12';
 const FILES = ['./', 'index.html', 'recorridos.js', 'resumen.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {

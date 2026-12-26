@@ -191,7 +191,7 @@ function wrRefresh() {
   [wrCanvas.width, wrCanvas.height] = WR_SIZES[wr.size];
   const withGps = wr.stats.rt.routes.length, need = RT_TPLS.includes(wr.tpl) && !withGps;
   $('wrNeed').classList.toggle('hidden', !need);
-  $('wrNeedText').textContent = `Esta animación dibuja tus recorridos GPS y en ${wr.year} todavía no hay ninguno guardado. Volvé a importar tu archivo: se agregan a tus carreras sin duplicarlas. Mientras tanto ves el Resumen.`;
+  $('wrNeedText').textContent = `Esta animación dibuja tus recorridos GPS y en ${wr.year} todavía no hay ninguno guardado. Importá tu archivo de Google Fit o de Samsung Health: se agregan a tus carreras sin duplicarlas. Mientras tanto ves el Resumen.`;
   document.querySelectorAll('#wrDlg [data-wr]').forEach(b => {
     const on = wr[b.dataset.wr] === b.dataset.v;
     b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
@@ -215,6 +215,7 @@ $('wrDlg').addEventListener('click', e => {
 });
 wrCanvas.addEventListener('click', wrPlay);
 $('wrNeedBtn').addEventListener('click', () => { $('wrDlg').close(); $('shDlg').showModal(); });
+$('wrNeedGf').addEventListener('click', () => { $('wrDlg').close(); $('gfDlg').showModal(); });
 
 // ---------- Guardar y compartir ----------
 const wrName = ext => `mi-anio-corriendo-${wr.year}.${ext}`;
